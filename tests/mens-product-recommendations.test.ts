@@ -268,7 +268,11 @@ async function main() {
         assert.ok(!/\b(myntra|ajio|tata cliq|amazon)\b/i.test(q), `No store names in query: "${q}"`);
       }
       const outfitSpecs = specs.filter((s) => s.category === "outfit");
-      assert.ok(outfitSpecs.length >= 3, `layer, top and bottom planned for ${look.outfit}`);
+      // A kurta with an ethnic bottom (or non-western trousers) is shopped as ONE kurta set;
+      // jeans and chinos are not part of a set and stay separate
+      const isKurtaSet = /kurta/i.test(top) && !/\b(chinos|jeans)\b/i.test(bottom);
+      assert.ok(outfitSpecs.length >= (isKurtaSet ? 2 : 3), `layer, top and bottom (or layer + kurta set) planned for ${look.outfit}`);
+      if (isKurtaSet) assert.ok(outfitSpecs.some((s) => s.itemSubcategory === "kurta" && /kurta set/i.test(s.itemTitle)), `kurta set planned for ${look.outfit}`);
       assert.ok(outfitSpecs.every((s) => s.itemSubcategory !== "dress"), `No men's garment planned as a dress: ${outfitSpecs.map((s) => s.itemSubcategory)}`);
       const topSpec = outfitSpecs.find((s) => s.itemTitle.includes(top.split(" ").pop()!));
       assert.ok(topSpec, `Top "${top}" planned`);
@@ -311,7 +315,9 @@ async function main() {
     assert.ok(/messenger bag/i.test(bag!.searchQuery) && !/stole|pocket square|wallet/i.test(bag!.searchQuery), `Bag searched as a bag: ${bag!.searchQuery}`);
     const kurta = specs.find((s) => s.itemSubcategory === "kurta");
     assert.ok(kurta && !/\bdress\b/i.test(kurta.searchQuery), "Kurta set is not searched as a dress");
-    assert.ok(specs.find((s) => s.itemSubcategory === "ethnic_bottom"), "Churidar planned as an ethnic bottom, not trousers");
+    // The churidar is part of the kurta set (one product link), never planned as trousers
+    assert.ok(/churidar/i.test(`${kurta!.itemTitle} ${kurta!.searchQuery}`), `Churidar is part of the kurta set: ${kurta!.searchQuery}`);
+    assert.ok(!specs.some((s) => s.itemSubcategory === "trousers"), "Churidar never planned as trousers");
   }
   console.log("✓ Test 8 Passed");
 

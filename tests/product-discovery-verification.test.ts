@@ -305,7 +305,8 @@ async function main() {
   assert.equal(reasonFor(DEAD_MYNTRA_STUD)?.category, "jewellery");
 
   const prompt: string = openaiBodies[0].input[0].content[0].text;
-  assert.match(prompt, /for: women minimal gold stud earrings GIVA\./, "Cleaned query sent to web search");
+  // The look's own words ("Simple gold studs"), not an occasion template's "minimal gold stud earrings GIVA"
+  assert.match(prompt, /for: women Simple gold studs\./, "The look's own jewellery words are sent to web search");
   assert.ok(!/\bOR\b/.test(prompt.split("\n")[0]), "No boolean OR in the query");
   assert.match(prompt, /never a category, collection, brand, search or listing page/i);
   assert.match(prompt, /GIVA \(giva\.co\)/, "Jewellery search includes the approved jewellery specialist");

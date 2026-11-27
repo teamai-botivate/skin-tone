@@ -81,7 +81,9 @@ const garbaSpecs = planRequirementSpecs(primaryGarbaLook, garbaProfile, "woman",
 
 const garbaOutfitSubcats = garbaSpecs.filter((s) => s.category === "outfit").map((s) => s.itemSubcategory);
 assert.ok(garbaOutfitSubcats.includes("lehenga"), "Garba outfit specs must include lehenga/chaniya choli skirt");
-assert.ok(garbaOutfitSubcats.includes("inner_top"), "Garba outfit specs must include festive choli blouse");
+// The chaniya choli is shopped as ONE lehenga set: its choli blouse is not a separate link
+assert.ok(!garbaOutfitSubcats.includes("inner_top"), "Garba choli blouse is part of the lehenga set, not a separate requirement");
+assert.ok(garbaSpecs.some((s) => s.itemSubcategory === "lehenga" && /\bset\b/i.test(s.itemTitle)), "Garba lehenga planned as a set");
 
 const garbaJewellery = garbaSpecs.find((s) => s.category === "jewellery" && s.itemSubcategory === "earrings");
 assert.ok(garbaJewellery && (garbaJewellery.itemTitle.toLowerCase().includes("jhumka") || garbaJewellery.stylingRequirement.toLowerCase().includes("jhumka")),
@@ -1776,11 +1778,9 @@ assert.ok(menJewelleryItem, "Men's look must plan jewellery when category reques
 assert.ok(!menJewelleryItem.itemTitle.toLowerCase().includes("jhumka"), "Men's jewellery must NEVER be jhumkas");
 assert.ok(!menJewelleryItem.stylingRequirement.toLowerCase().includes("choker"), "Men's jewellery must NEVER be a choker necklace");
 assert.ok(!menJewelleryItem.stylingRequirement.toLowerCase().includes("temple choker"), "Men's jewellery must NEVER be a temple choker");
-assert.ok(
-  menJewelleryItem.itemTitle.toLowerCase().includes("kada") ||
-    menJewelleryItem.itemTitle.toLowerCase().includes("watch"),
-  `Men's traditional jewellery must be kada bracelet or watch, got: ${menJewelleryItem.itemTitle}`,
-);
+// A look that names jewellery only generally is searched in its own words (no template piece)
+assert.equal(menJewelleryItem.itemTitle, "Traditional Jewellery");
+assert.match(menJewelleryItem.searchQuery, /^men\b/, "Searched as men's jewellery");
 
 console.log("✓ Scenario 31 Passed: Men's jewellery strictly excludes women's temple necklaces, chokers, and jhumkas; recommends masculine kada bracelets and watches.");
 

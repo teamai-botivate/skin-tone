@@ -231,7 +231,10 @@ async function main() {
     assert.ok(!/\bnivi\b|bengali drape|seedha pallu/i.test(query), `${name}: no hand-drape words in the search (${query})`);
     if (forbiddenRe) assert.ok(!forbiddenRe.test(query), `${name}: query avoids ${forbiddenRe} (${query})`);
     assert.equal(saree!.targetGender, "women", `${name}: gender preserved`);
-    assert.ok(specs.some((s) => s !== saree && topRe.test(s.itemTitle)), `${name}: blouse/layer planned (${specs.map((s) => s.itemTitle).join(" | ")})`);
+    // A saree look is shopped as the saree only: no separate blouse or layer link
+    const outfitSpecs = specs.filter((s) => s.category === "outfit");
+    assert.deepEqual(outfitSpecs.map((s) => s.itemSubcategory), ["saree"], `${name}: only the saree is searched (${outfitSpecs.map((s) => s.itemTitle).join(" | ")})`);
+    assert.ok(!outfitSpecs.some((s) => topRe.test(s.itemTitle) && s !== saree), `${name}: no separate blouse/layer requirement`);
   }
   console.log("✓ Test 7 Passed");
 

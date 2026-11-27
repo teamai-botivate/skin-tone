@@ -44,15 +44,14 @@ assert.equal(extractColorFromText("Gold tissue saree"), "Gold");
 
 const specs = planRequirementSpecs(look, profile, "woman", ["outfit"]).filter((s) => s.category === "outfit");
 const saree = specs.find((s) => s.itemSubcategory === "saree");
-const blouse = specs.find((s) => s.itemSubcategory === "inner_top");
 console.log(specs.map((s) => [s.itemTitle, s.dominantColor, s.searchQuery]));
-assert.ok(saree && blouse, "saree and blouse are both searched");
+assert.ok(saree, "the saree is searched");
+// A saree look is shopped as the saree only: its blouse is not a separate product link
+assert.deepEqual(specs.map((s) => s.itemSubcategory), ["saree"], "no separate blouse requirement");
 assert.equal(saree!.dominantColor, "Charcoal");
 assert.match(saree!.itemTitle, /charcoal/i);
 assert.match(saree!.itemTitle, /satin/i);
 assert.match(saree!.searchQuery, /^women zari embroidered Charcoal grey satin saree /i, "design, then colour, then fabric");
-assert.equal(blouse!.dominantColor, "Charcoal", "blouse matches the saree, never white");
-assert.match(blouse!.searchQuery, /saree blouse/i);
 assert.ok(saree!.preferredRetailers.includes("Aza Fashions"));
 assert.ok(saree!.preferredRetailers.includes("Pernia's Pop-Up Shop"));
 
@@ -62,7 +61,9 @@ assert.ok(links.some((l) => l.retailer === "Aza Fashions"), "Aza store search of
 assert.ok(links.some((l) => l.url.includes("perniaspopupshop.com/catalogsearch/result/?q=")), "Pernia's store search offered");
 assert.ok(links.every((l) => !/gold/i.test(decodeURIComponent(l.url))), "links never search for a gold saree");
 
-const check = (name: string, sp = blouse!) =>
+// Blouse validation still applies when a blouse is searched on its own (not planned for a saree look)
+const blouse = { itemSubcategory: "inner_top", dominantColor: "Charcoal", itemTitle: "Charcoal Grey Sleeveless Saree Blouse" };
+const check = (name: string, sp: { itemSubcategory?: string; dominantColor?: string; itemTitle: string } = blouse) =>
   checkProductConsistency(name, "Brand", "outfit", "https://www.myntra.com/x/y/123/buy", undefined, "woman",
     sp.itemSubcategory, sp.dominantColor, undefined, 1000, "Wedding", undefined, "women", sp.itemTitle).isConsistent;
 assert.equal(check("PUJIA MILLS White Embroidered Silk Saree Blouse"), false, "white blouse rejected");

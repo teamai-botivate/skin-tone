@@ -572,17 +572,26 @@ const boyDupattaSpecs = planRequirementSpecs(
   ["outfit", "footwear"]
 );
 
-const dupattaSpec = boyDupattaSpecs.find((s) => s.itemSubcategory === "dupatta" || s.itemSubcategory === "stole");
-assert.ok(dupattaSpec, "Must generate a dupatta/stole requirement spec, NOT a generic jacket spec");
-assert.equal(dupattaSpec.itemSubcategory, "dupatta", "Subcategory must be dupatta");
-assert.ok(
-  /dupatta|stole/i.test(dupattaSpec.searchQuery),
-  `Search query must target dupatta/stole, got: ${dupattaSpec.searchQuery}`
-);
-assert.ok(
-  !dupattaSpec.searchQuery.toLowerCase().includes("jacket"),
-  `Search query must NOT target western jacket: ${dupattaSpec.searchQuery}`
-);
+// A kurta with its dupatta is shopped as ONE kurta set (never a separate dupatta, never a jacket)
+const boyOutfitSpecs = boyDupattaSpecs.filter((s) => s.category === "outfit");
+assert.equal(boyOutfitSpecs.length, 1, `Kurta + dupatta is one set requirement, got: ${boyOutfitSpecs.map((s) => s.itemTitle).join(" | ")}`);
+assert.equal(boyOutfitSpecs[0].itemSubcategory, "kurta");
+assert.ok(/kurta set/i.test(boyOutfitSpecs[0].searchQuery), `The query targets the whole kurta set, got: ${boyOutfitSpecs[0].searchQuery}`);
+assert.ok(!/\bdupatta\b/i.test(boyOutfitSpecs[0].itemSubcategory ?? ""), "No separate dupatta requirement");
+assert.ok(!boyOutfitSpecs.some((s) => /jacket/i.test(`${s.itemSubcategory} ${s.searchQuery}`)), "Never a western jacket requirement");
+
+// Dupatta validation still applies when a dupatta is searched on its own
+const dupattaSpec = {
+  category: "outfit" as const,
+  itemSubcategory: "dupatta",
+  dominantColor: "Rani Pink",
+  itemTitle: "Boys Rani Pink Festive Dupatta",
+  stylingRequirement: "Boys Rani Pink Festive Dupatta (Rani Pink) suited for Festival",
+  searchQuery: "boys Rani Pink festive dupatta stole Myntra FirstCry Mumkins",
+  targetGender: "boys" as const,
+  preferredRetailers: ["Myntra", "FirstCry", "Mumkins", "AJIO"],
+  matchContext: "Festive dupatta",
+};
 
 // 1. Must REJECT Western Jacket 1 from User Screenshot (RARE ONES)
 const rareOnesJacket = checkProductConsistency(

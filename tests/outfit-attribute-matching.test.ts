@@ -38,11 +38,11 @@ const beforeQuery = (q: string, a: RegExp, b: RegExp) => {
   );
   const kurta = specs.find((s) => s.itemSubcategory === "kurta")!;
   assert.equal(kurta.dominantColor, "Mustard");
-  assert.match(kurta.itemTitle, /^Boys .*mustard.*cotton Kurta$/i);
+  // Kurta + pyjama is one kurta set (one product link), keeping the kurta's design, colour and fabric
+  assert.match(kurta.itemTitle, /^Boys .*mustard.*cotton Kurta set$/i);
   beforeQuery(kurta.searchQuery, /angrakha/i, /mustard/i);
   beforeQuery(kurta.searchQuery, /mustard/i, /cotton/i);
-  const pyjama = specs.find((s) => s.itemSubcategory === "ethnic_bottom")!;
-  assert.equal(pyjama.dominantColor, "Off-White", "the pyjama keeps its own colour, not the kurta's");
+  assert.ok(!specs.some((s) => s.itemSubcategory === "ethnic_bottom"), "the pyjama is part of the set, not a separate requirement");
 }
 
 // Girls: a one-piece look parsed from the outfit sentence keeps "puff sleeves"

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getOpenAIClient, RECOMMENDATION_MODEL, getOpenAIKeyDiagnostics } from "./openai-client";
 import { tavilySearch, getTavilyKeyDiagnostics, TavilySearchError } from "./tavily-client";
+import { findLensMatchesForLook, getSerpApiKeyDiagnostics, type LensMatch } from "./serpapi-lens";
 import { logger } from "./logger";
 import { getStylingContext } from "./styling-context";
 export { getStylingContext };
@@ -273,6 +274,70 @@ export function cleanOutfitGarmentTitle(title: string, targetGender?: string): s
   return cleaned;
 }
 
+type ConsolidatableGarment = {
+  type: "layer" | "top" | "bottom" | "one_piece";
+  subcat: string;
+  rawTitle: string;
+  color?: string;
+  attrText?: string;
+};
+
+/** The noun a set's title names a component by ("palazzo", "dupatta", "choli"). */
+function setPartNoun(g: ConsolidatableGarment): string {
+  const m = /\b(palazzos?|shararas?|ghararas?|salwars?|churidars?|dhotis?|pyjamas?|pajamas?|pants?|trousers?|dupattas?|stoles?|odhnis?|chunnis?|cholis?|blouses?|crop\s*tops?)\b/i.exec(g.rawTitle);
+  if (m) return m[1].toLowerCase().replace(/s$/, "").replace(/^pant$/, "pants").replace(/^trouser$/, "trousers");
+  return g.subcat === "dupatta" || g.subcat === "stole" ? "dupatta" : g.subcat === "inner_top" ? "blouse" : g.subcat === "crop_top" ? "crop top" : "pants";
+}
+
+/**
+ * Garments stores sell as ONE product are shopped as one, so the customer gets links to the
+ * whole outfit instead of a separate blouse, bottom and dupatta:
+ * - a saree look is shopped as the saree only (its blouse, dupatta etc. are not separate items);
+ * - a lehenga / chaniya choli with its choli, blouse or crop top and dupatta is one lehenga set;
+ * - a kurta / anarkali / kurti (women's or men's) with its ethnic bottom (palazzo, sharara, salwar,
+ *   churidar, dhoti, pyjama, ethnic pants) and dupatta is one kurta set;
+ * - a sherwani with its churidar and stole is one sherwani set.
+ * Western bottoms (jeans, joggers…) and layers (jackets, bundis, shrugs) stay separate: they are
+ * not part of the set. Other looks are returned unchanged.
+ */
+export function consolidateOutfitSets<T extends ConsolidatableGarment>(garments: T[]): T[] {
+  const saree = garments.find((g) => g.subcat === "saree");
+  if (saree) return [saree];
+
+  const main =
+    garments.find((g) => g.subcat === "lehenga" || g.subcat === "chaniya_choli") ??
+    garments.find((g) => g.subcat === "sherwani") ??
+    garments.find((g) => g.subcat === "kurta");
+  if (!main) return garments;
+
+  const isEthnicBottom = (g: T) =>
+    g.subcat === "ethnic_bottom" || g.subcat === "palazzo" || g.subcat === "sharara" ||
+    (g.subcat === "trousers" && !/\b(jeans|denim|joggers?|cargos?|chinos?|track\s*pants?|shorts?)\b/i.test(g.rawTitle));
+  const isDupatta = (g: T) => g.subcat === "dupatta" || g.subcat === "stole";
+  const isPart = (g: T) => {
+    if (g === main) return false;
+    if (main.subcat === "lehenga" || main.subcat === "chaniya_choli") return g.subcat === "inner_top" || g.subcat === "crop_top" || isDupatta(g);
+    return isEthnicBottom(g) || isDupatta(g);
+  };
+  const parts = garments.filter(isPart);
+  if (parts.length === 0) return garments;
+
+  const nouns = [...new Set(parts.map(setPartNoun))];
+  const list = nouns.length > 1 ? `${nouns.slice(0, -1).join(", ")} and ${nouns[nouns.length - 1]}` : nouns[0];
+  const base = main.rawTitle.replace(/\s+(?:with|and|&)\s+.*$/i, "").trim();
+  const setTitle = /\bsets?\b/i.test(base) ? `${base} with ${list}` : `${base} set with ${list}`;
+  // Design, colour and fabric come from the main garment's own name: a "net" dupatta or a
+  // "flared" sharara (also present in the outfit sentence the main garment's attrText may hold)
+  // must not turn the set into a net or flared kurta
+  const merged = {
+    ...main,
+    type: "one_piece" as const,
+    rawTitle: setTitle,
+    attrText: main.rawTitle,
+  };
+  return [merged, ...garments.filter((g) => g !== main && !parts.includes(g))];
+}
+
 /**
  * Strict consistency check between DISPLAYED PRODUCT and TARGET PRODUCT URL.
  * Prevents:
@@ -298,6 +363,170 @@ const DISTINCT_TOP_STYLES: Array<{ name: string; pattern: RegExp }> = [
 
 function requiredTopStyles(requiredItemTitle?: string) {
   return requiredItemTitle ? DISTINCT_TOP_STYLES.filter((s) => s.pattern.test(requiredItemTitle)) : [];
+}
+
+/** At most this many Google Lens matches become candidates for one requirement. */
+export const LENS_CANDIDATES_PER_REQUIREMENT = 6;
+
+/**
+ * Requirement categories Google Lens matches are offered to. Lens searches the WHOLE generated
+ * look, so its matches are garments (and occasionally footwear); offering them to jewellery or
+ * accessories put a saree under "Pearl drop earrings".
+ */
+export const LENS_ROUTED_CATEGORIES: ReadonlySet<ProductCategory> = new Set<ProductCategory>(["outfit", "footwear"]);
+
+/**
+ * Kinds of garment, most specific first: a requirement's kind is the first one its name states
+ * ("Terracotta flared tiered sharara pants" is a sharara, not generic pants).
+ */
+const GARMENT_KINDS: Array<{ kind: string; re: RegExp }> = [
+  { kind: "saree", re: /\b(sarees?|saris?)\b/i },
+  { kind: "lehenga", re: /\b(lehe?ngas?|chaniyas?|ghagras?)\b/i },
+  { kind: "sharara", re: /\b(shararas?|ghararas?)\b/i },
+  { kind: "palazzo", re: /\bpalazzos?\b/i },
+  { kind: "sherwani", re: /\bsherwanis?\b/i },
+  { kind: "kurta", re: /\b(kurtas?|kurtis?|anarkalis?|kameez|tunics?)\b/i },
+  { kind: "blouse", re: /\b(blouses?|cholis?)\b/i },
+  { kind: "dupatta", re: /\b(dupattas?|odhnis?|chunnis?)\b/i },
+  { kind: "ethnic bottom", re: /\b(dhotis?|churidars?|salwars?|pyjamas?|pajamas?|patiala)\b/i },
+  { kind: "suit set", re: /\b(suits?|suit\s*sets?)\b/i },
+  { kind: "dress", re: /\b(gowns?|dress(?:es)?|kaftans?)\b/i },
+  { kind: "jumpsuit", re: /\b(jumpsuits?|co-?ords?)\b/i },
+  { kind: "skirt", re: /\bskirts?\b/i },
+  { kind: "jacket", re: /\b(jackets?|blazers?|shrugs?|capes?|bundis?|waistcoats?|kotis?)\b/i },
+  { kind: "trousers", re: /\b(trousers?|pants?|jeans|chinos?)\b/i },
+  { kind: "top", re: /\b(tops?|shirts?|t-?shirts?|camisoles?|tees?)\b/i },
+];
+
+/** The garment kind each planned outfit subcategory is (see GARMENT_KINDS). */
+const SUBCAT_GARMENT_KIND: Record<string, string> = {
+  saree: "saree", lehenga: "lehenga", chaniya_choli: "lehenga", sharara: "sharara", palazzo: "palazzo",
+  sherwani: "sherwani", kurta: "kurta", inner_top: "blouse", dupatta: "dupatta", ethnic_bottom: "ethnic bottom",
+  dress: "dress", skirt: "skirt", jacket: "jacket", blazer: "jacket", shrug: "jacket", bundi: "jacket",
+  nehru_jacket: "jacket", waistcoat: "jacket", trousers: "trousers",
+};
+
+/** Garments usually sold with a main garment: a "Kurta with Dupatta" set is not a dupatta. */
+const ADD_ON_GARMENT_KINDS = new Set(["blouse", "dupatta"]);
+const MAIN_GARMENT_RE = /\b(sarees?|saris?|lehe?ngas?|chaniyas?|ghagras?|kurtas?|kurtis?|anarkalis?|shararas?|ghararas?|gowns?|dress(?:es)?|suits?|salwars?)\b/i;
+const SET_WORD_RE = /\b(sets?|with|combo|and)\b|&/i;
+
+/** Footwear groups; a requirement and a product match when they share a group. */
+const FOOTWEAR_KINDS: Array<{ kind: string; subcats: string[]; re: RegExp }> = [
+  { kind: "heels", subcats: ["heels"], re: /\b(heels?|heeled|stilettos?|pumps?|wedges?|kitten)\b/i },
+  { kind: "juttis", subcats: ["juttis", "mojaris"], re: /\b(juttis?|jutis?|mojaris?|mojris?|kolhapuris?|nagras?|khussas?)\b/i },
+  { kind: "sandals", subcats: ["sandals", "slides"], re: /\b(sandals?|slides?|flip[\s-]*flops?|espadrilles?|slippers?)\b/i },
+  { kind: "flats", subcats: ["flats"], re: /\b(flats?|ballerinas?|ballet|mules?)\b/i },
+  { kind: "sneakers", subcats: ["sneakers"], re: /\b(sneakers?|trainers?|canvas\s*shoes?|running\s*shoes?|sports?\s*shoes?)\b/i },
+  { kind: "loafers", subcats: ["loafers"], re: /\b(loafers?|moccasins?|slip[\s-]*ons?)\b/i },
+  { kind: "formal shoes", subcats: ["formal_shoes"], re: /\b(derbys?|oxfords?|brogues?|formal\s*shoes?)\b/i },
+  { kind: "boots", subcats: ["boots"], re: /\b(boots?|booties)\b/i },
+];
+
+/** Jewellery types; a single piece is never met by a multi-piece set. */
+const JEWELLERY_KINDS: Array<{ kind: string; re: RegExp }> = [
+  { kind: "earrings", re: /\b(earrings?|ear\s*rings?|studs?|jhumk(?:a|as|i|is)|chandbalis?|hoops?|danglers?|huggies?|ear\s*cuffs?)\b/i },
+  { kind: "necklace", re: /\b(necklaces?|chokers?|pendants?|mangalsutras?|haar)\b/i },
+  { kind: "wristwear", re: /\b(bangles?|bracelets?|kadas?|cuffs?)\b/i },
+  { kind: "ring", re: /(?<!ear\s?)(?<!nose\s)\brings?\b/i },
+  { kind: "maang tikka", re: /\b(maang\s*tikkas?|mang\s*tikkas?|tikkas?|matha\s*pattis?)\b/i },
+  { kind: "nose ring", re: /\b(naths?|nathnis?|nose\s*(?:rings?|pins?))\b/i },
+  { kind: "anklet", re: /\b(anklets?|payals?)\b/i },
+  { kind: "watch", re: /\b(watch(?:es)?|timepieces?|chronographs?)\b/i },
+];
+const JEWELLERY_SET_RE = /\b(jewell?e?ry\s+sets?|bridal\s+sets?|(?:necklace|choker|kundan|pearl|temple)\s+sets?|combo)\b/i;
+
+/**
+ * Why a product is not the piece of jewellery required, or null. The product's title names the
+ * piece (or, when it names none, the retailer URL's category/slug does); a single piece is never
+ * met by a multi-piece set; a requirement naming no specific piece accepts any jewellery piece.
+ */
+export function jewelleryKindMismatch(requirementText: string, productTitle: string, productPath = ""): string | null {
+  const typesIn = (t: string) => JEWELLERY_KINDS.filter((k) => k.re.test(t)).map((k) => k.kind);
+  const productTypes = typesIn(productTitle).length > 0 ? typesIn(productTitle) : typesIn(productPath);
+  const required = JEWELLERY_KINDS.find((k) => k.re.test(requirementText))?.kind;
+  if (productTypes.length === 0) return `Requirement is ${required ?? "jewellery"}, but the product does not name a jewellery piece`;
+  if (required && JEWELLERY_SET_RE.test(productTitle) && !JEWELLERY_SET_RE.test(requirementText)) {
+    return `Requirement is a single ${required}, but the product is a jewellery set`;
+  }
+  if (required && !productTypes.includes(required)) return `Requirement is ${required}, but the product is ${productTypes.join(" / ")}`;
+  return null;
+}
+
+/** The words of a product URL's path (store category and product slug), lower-cased. */
+function productPathWords(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname).replace(/[-_/+.]+/g, " ").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export type LensFitResult =
+  | { ok: true }
+  | { ok: false; reason: "category_mismatch" | "subcategory_mismatch"; detail: string };
+
+/**
+ * Positive product-type check for a Google Lens match against ONE requirement: the product must
+ * BE the kind of item required, not merely avoid blacklisted words. Signals: the Lens title, and
+ * the retailer URL's category/slug words when the title names no item kind (Myntra lists a saree
+ * under "/sarees/" even when its title omits the word).
+ * - Outfit: the product names the required garment kind (sarees, sari, lehnga… included); an
+ *   add-on (blouse, dupatta) sold as a set with a main garment does not count. A requirement
+ *   naming no kind accepts any garment.
+ * - Footwear: same footwear group (block heel sandals meet heels; juttis meet mojaris).
+ * - Jewellery: the required type, never a multi-piece set (Pearl drop earrings ≠ a saree or a
+ *   kundan jewellery set).
+ */
+export function lensMatchFitsRequirement(
+  spec: Pick<RequirementSpec, "category" | "itemTitle" | "itemSubcategory">,
+  title: string,
+  url: string,
+): LensFitResult {
+  const plain = (t: string) => t.replace(/\bdress\s+(?=(?:shirts?|pants?|trousers?|shoes?)\b)/gi, "");
+  const titleText = plain(title);
+  const pathText = plain(productPathWords(url));
+  const reqText = plain(`${spec.itemTitle} ${(spec.itemSubcategory || "").replace(/_/g, " ")}`);
+
+  if (spec.category === "outfit") {
+    const kindsIn = (t: string) => GARMENT_KINDS.filter((k) => k.re.test(t)).map((k) => k.kind);
+    // The title decides; the URL path only when the title names no garment at all
+    const productKinds = kindsIn(titleText).length > 0 ? kindsIn(titleText) : kindsIn(pathText);
+    if (productKinds.length === 0) return { ok: false, reason: "category_mismatch", detail: "does not name a garment" };
+    // The planned subcategory names the kind first: a "kurta set with palazzo and dupatta" is a kurta
+    const required =
+      SUBCAT_GARMENT_KIND[spec.itemSubcategory || ""] ?? GARMENT_KINDS.find((k) => k.re.test(plain(spec.itemTitle)))?.kind;
+    if (!required) return { ok: true };
+    if (!productKinds.includes(required)) {
+      return { ok: false, reason: "subcategory_mismatch", detail: `needs ${required}, product is ${productKinds.join("/")}` };
+    }
+    if (ADD_ON_GARMENT_KINDS.has(required) && MAIN_GARMENT_RE.test(titleText) && SET_WORD_RE.test(titleText)) {
+      return { ok: false, reason: "subcategory_mismatch", detail: `needs a ${required}, product is a set with a main garment` };
+    }
+    return { ok: true };
+  }
+
+  if (spec.category === "footwear") {
+    const groupsIn = (t: string) => FOOTWEAR_KINDS.filter((k) => k.re.test(t));
+    const productGroups = groupsIn(titleText).length > 0 ? groupsIn(titleText) : groupsIn(pathText);
+    if (productGroups.length === 0) return { ok: false, reason: "category_mismatch", detail: "does not name footwear" };
+    const required =
+      FOOTWEAR_KINDS.find((k) => k.subcats.includes(spec.itemSubcategory || "")) ??
+      FOOTWEAR_KINDS.find((k) => k.re.test(reqText));
+    if (required && !productGroups.includes(required)) {
+      return { ok: false, reason: "subcategory_mismatch", detail: `needs ${required.kind}, product is ${productGroups.map((g) => g.kind).join("/")}` };
+    }
+    return { ok: true };
+  }
+
+  if (spec.category === "jewellery") {
+    const mismatch = jewelleryKindMismatch(reqText, titleText, pathText);
+    if (!mismatch) return { ok: true };
+    return { ok: false, reason: /does not name/.test(mismatch) ? "category_mismatch" : "subcategory_mismatch", detail: mismatch };
+  }
+
+  // Lens is not routed to accessories or makeup (see LENS_ROUTED_CATEGORIES)
+  return { ok: false, reason: "category_mismatch", detail: `${spec.category} is not matched from the look photo` };
 }
 
 export function checkProductConsistency(
@@ -828,26 +1057,30 @@ export function checkProductConsistency(
     }
   }
 
-  // 3. JEWELLERY: Minimal Studs vs Heavy Traditional Jhumkas & Type Segregation
+  // 3. JEWELLERY: the LOOK's own words decide minimal vs statement (never the item type: every
+  // earrings requirement used to count as "minimal studs", rejecting the kundan jhumkas a
+  // traditional look asked for), and the product must BE the required piece
   if (category === "jewellery") {
-    if (subcat.includes("stud") || subcat.includes("earring") || cleanName.includes("stud") || cleanName.includes("minimal") || cleanName.includes("huggie") || cleanName.includes("hoop")) {
-      const isEthnicExpected = subcat.includes("jhumka") || subcat.includes("ethnic") || subcat.includes("traditional") || subcat.includes("oxidised");
-      const isHeavyTraditional = /\b(jhumka[s]?|jhumki[s]?|chandbali[s]?|bridal|temple|kundan|polki|meenakari|choker set)\b/i.test(fullCheckText);
-      if (isHeavyTraditional && !isEthnicExpected) {
-        return {
-          isConsistent: false,
-          reason: `Requirement is Minimal Studs / Everyday Earrings, but item is heavy traditional jewellery: ${productName} (${urlStr})`,
-        };
-      }
+    const jewelleryReq = `${subcat.replace(/_/g, " ")} ${requiredItemTitle || ""}`.toLowerCase();
+    const asksMinimal = /\b(studs?|minimal(?:ist)?|huggies?|dainty|delicate|everyday|sleek|tiny|subtle)\b/.test(jewelleryReq);
+    const asksStatement = /\b(jhumk(?:a|as|i|is)|chandbalis?|kundan|polki|temple|meenakari|bridal|statement|oxidi[sz]ed|chunky|heavy|tribal)\b/.test(jewelleryReq);
+    const isHeavyTraditional = /\b(jhumk(?:a|as|i|is)|chandbalis?|bridal|temple|kundan|polki|meenakari|choker\s*sets?)\b/i.test(fullCheckText);
+    if (asksMinimal && !asksStatement && isHeavyTraditional) {
+      return {
+        isConsistent: false,
+        reason: `Requirement is minimal jewellery ("${requiredItemTitle || subcat}"), but item is heavy traditional jewellery: ${productName} (${urlStr})`,
+      };
     }
-    if (subcat.includes("jhumka") || subcat.includes("oxidised") || cleanName.includes("jhumka") || cleanName.includes("oxidised")) {
-      const isMinimalCorporate = /\b(office\s*studs?|solitaire\s*studs?|delicate\s*pearl\s*studs?|tiny\s*huggie)\b/i.test(cleanName);
-      if (isMinimalCorporate && !cleanName.includes("jhumka")) {
-        return {
-          isConsistent: false,
-          reason: `Requirement is Traditional Jhumkas / Festive Jewellery, but item is minimal corporate studs: ${productName} (${urlStr})`,
-        };
-      }
+    const isMinimalStud = /\b(office\s*studs?|solitaire\s*studs?|tiny\s*(?:studs?|huggies?))\b/i.test(cleanName);
+    if (asksStatement && !asksMinimal && isMinimalStud && !/\bjhumk/i.test(cleanName)) {
+      return {
+        isConsistent: false,
+        reason: `Requirement is statement jewellery ("${requiredItemTitle || subcat}"), but item is minimal studs: ${productName} (${urlStr})`,
+      };
+    }
+    const kindMismatch = jewelleryKindMismatch(jewelleryReq, cleanName, productPathWords(urlStr));
+    if (kindMismatch) {
+      return { isConsistent: false, reason: `${kindMismatch}: ${productName} (${urlStr})` };
     }
     if (subcat.includes("bracelet") || subcat.includes("bangle") || subcat.includes("wrist") || cleanName.includes("bracelet") || cleanName.includes("bangle")) {
       const isNecklaceOrEarring = /\b(necklace|choker|earring|earrings|stud|studs|pendant)\b/i.test(cleanName) && !/\b(bracelet|bangle|cuff)\b/i.test(cleanName);
@@ -1155,10 +1388,17 @@ export function checkProductConsistency(
 
   // 8. JEWELLERY (Earrings, necklaces, bracelets, cuffs, bangles - NEVER clothing, shoes, bags, or makeup)
   if (category === "jewellery") {
+    // "Jhumka earrings for saree and lehenga" names what they go with, not what they are
+    const WORN_WITH = "(?:sarees?|saris?|lehe?ngas?|kurt(?:a|i)s?|dress(?:es)?|gowns?|suits?|outfits?|ethnic\\s*wear|western\\s*wear)";
+    const notJewelleryText = productAndPathText.replace(
+      new RegExp(`\\b(?:for|with|on|to\\s+match)\\s+(?:[\\w-]+\\s+){0,2}?${WORN_WITH}\\b(?:\\s*(?:,|and|&|/|or)\\s*(?:[\\w-]+\\s+)?${WORN_WITH}\\b)*`, "gi"),
+      " ",
+    );
     if (
-      mentionsDressGarment(productAndPathText) ||
-      /\b(t-shirt|tshirt|shirt|gown|saree|kurta|blazer|suit|jeans|trouser|pant|skirt|shoe|shoes|heel|heels|sandal|sandals|sneaker|boot|loafer|footwear|bag|handbag|tote|purse|clutch|lipstick|foundation|concealer|compact|mascara|eyeliner)\b/i.test(
-        productAndPathText,
+      mentionsDressGarment(notJewelleryText) ||
+      // Plurals and synonyms too: "Kanjeevaram Silk Sarees", "Sari", "Lehenga Choli Set" were passing
+      /\b(t-?shirts?|tshirts?|shirts?|gowns?|sarees?|saris?|lehe?ngas?|cholis?|dupattas?|kurtas?|kurtis?|anarkalis?|salwars?|blazers?|suits?|jeans|trousers?|pants?|skirts?|shoes?|heels?|sandals?|sneakers?|boots?|loafers?|footwear|bags?|handbags?|totes?|purses?|clutch(?:es)?|lipsticks?|foundation|concealer|compact|mascara|eyeliner)\b/i.test(
+        notJewelleryText,
       )
     ) {
       return {
@@ -1579,6 +1819,8 @@ export async function verifyProductPage(urlStr: string): Promise<{
   imageUrl?: string;
   productName?: string;
   brand?: string;
+  /** The store's own colour for the product, when its page states one. */
+  color?: string;
   finalUrl?: string;
   priceVerified?: boolean;
   reason?: string;
@@ -1855,6 +2097,21 @@ export async function verifyProductPage(urlStr: string): Promise<{
       }
     }
 
+    // The store's own colour field (JSON-LD "color", Myntra "baseColour"): a title like
+    // "IX IMPRESSION Embellished Crop Top" names no colour, so this is the only colour evidence
+    let color: string | undefined;
+    for (const raw of jsonLdBodies) {
+      const m = /"color"\s*:\s*"([^"]{2,40})"/i.exec(raw);
+      if (m) {
+        color = m[1].trim();
+        break;
+      }
+    }
+    if (!color) {
+      const myxColour = /"baseColour"\s*:\s*"([^"]{2,40})"/i.exec(html);
+      if (myxColour && !/^na$/i.test(myxColour[1].trim())) color = myxColour[1].trim();
+    }
+
     if (price && price > 0) {
       return {
         success: true,
@@ -1865,6 +2122,7 @@ export async function verifyProductPage(urlStr: string): Promise<{
         imageUrl,
         productName,
         brand,
+        color,
         finalUrl,
         priceVerified: true,
         httpStatus: res.status,
@@ -1884,6 +2142,7 @@ export async function verifyProductPage(urlStr: string): Promise<{
         imageUrl,
         productName,
         brand,
+        color,
         finalUrl,
         priceVerified: false,
         reason: "Price unavailable on destination product page",
@@ -3173,6 +3432,17 @@ export type DetectedAccessory = {
  * Detects whether an accessory specification text explicitly denotes "None", "No accessories",
  * "None (child-friendly)", or an equivalent explicit non-recommendation.
  */
+/**
+ * True for a label that means "no item" rather than naming one: "None", "null", "N/A", "-",
+ * "none needed", "no layer"… (whole value only, so "None-shoulder" or "Nonya kurta" are kept).
+ */
+export function isMissingValueLabel(text?: string | null): boolean {
+  if (text === null || text === undefined) return true;
+  const t = String(text).trim().replace(/^[\s"'([{]+|[\s"'.)\]}:;,!]+$/g, "").trim();
+  if (!t) return true;
+  return /^(?:none(?:\s+(?:needed|required|recommended|selected|for\s+this\s+look))?|null|undefined|nil|n\/?a|na|not\s+applicable|not\s+needed|no(?:\s+(?:layer|outer\s*layer|outerwear|jacket|dupatta|item))?|nothing|-+|—|–)$/i.test(t);
+}
+
 export function isExplicitlyNoneAccessory(text?: string): boolean {
   if (!text) return false;
   const trimmed = text.trim();
@@ -3272,11 +3542,45 @@ export function extractDynamicLookAccessories(
     return null;
   }
 
+  // Several pieces of one type are kept ("gold hoops and diamond studs" are two earrings); the
+  // same piece named twice (a jewellery piece and the jewellery line) is kept once, in its more
+  // descriptive wording
+  const STOP_WORDS = new Set(["and", "with", "the", "for", "pair", "set", "matching"]);
+  const wordsOf = (t: string) => (t.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => w.length > 2 && !STOP_WORDS.has(w));
+  const samePiece = (a: string, b: string) => {
+    const wa = new Set(wordsOf(a));
+    const wb = wordsOf(b);
+    if (wa.size === 0 || wb.length === 0) return false;
+    const shared = wb.filter((w) => wa.has(w)).length;
+    return shared / Math.min(wa.size, wb.length) >= 0.6;
+  };
+  const addPiece = (match: { type: DetectedAccessory["type"]; category: "jewellery" | "accessories" }, title: string, sourceDetail?: string) => {
+    const existing = detected.find((d) => d.type === match.type && samePiece(d.title, title));
+    if (existing) {
+      if (title.length > existing.title.length) existing.title = title;
+      if (!existing.sourceDetail && sourceDetail) existing.sourceDetail = sourceDetail;
+      return existing;
+    }
+    seenTypes.add(match.type);
+    const piece: DetectedAccessory = { type: match.type, category: match.category, title, ...(sourceDetail ? { sourceDetail } : {}) };
+    detected.push(piece);
+    return piece;
+  };
+  const tidy = (s: string) => {
+    const t = s
+      .trim()
+      .replace(/^\*+|\*+$/g, "")
+      .replace(/^(?:a|an|the|one|matching|pair of|set of)\s+/i, "")
+      .replace(/[.]+$/, "")
+      .trim();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+
   // 1. Inspect structured pieces in look.pieces
   for (const p of look.pieces || []) {
     const c = (p?.category || "").toLowerCase();
     const n = (p?.name || "").trim();
-    if (!n) continue;
+    if (!n || isMissingValueLabel(n)) continue;
     if (
       c.includes("jewel") ||
       c.includes("acc") ||
@@ -3287,44 +3591,41 @@ export function extractDynamicLookAccessories(
       c.includes("hair")
     ) {
       const match = classifyPhrase(n);
-      if (match && !seenTypes.has(match.type)) {
-        seenTypes.add(match.type);
-        detected.push({
-          type: match.type,
-          category: match.category,
-          title: n,
-          sourceDetail: p.detail,
-        });
-      }
+      if (match) addPiece(match, n, p.detail || undefined);
     }
   }
 
-  // 2. Inspect look.jewellery and look.accessories text fields
-  const combinedText = `${look.jewellery || ""} | ${look.accessories || ""}`;
-  const segments = combinedText
-    .split(/[|,;&]|\band\b|\bwith\b/i)
-    .map((s) => s.trim().replace(/^\*+|\*+$/g, ""))
-    .filter(
-      (s) =>
-        s.length > 2 &&
-        !isExplicitlyNoneAccessory(s) &&
-        !/^(none|clean|minimal|natural|child-friendly)$/i.test(s),
-    );
-
-  for (const seg of segments) {
-    const match = classifyPhrase(seg);
-    if (match && !seenTypes.has(match.type)) {
-      seenTypes.add(match.type);
-      const cleanTitle = seg
-        .replace(/^(?:a|an|the|one|small|subtle|sleek|matching|pair of|set of)\s+/i, "")
-        .replace(/[.]+$/, "")
-        .trim();
-      const capTitle = cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);
-      detected.push({
-        type: match.type,
-        category: match.category,
-        title: capTitle,
-      });
+  // 2. Inspect look.jewellery and look.accessories text fields, keeping each piece's own words:
+  // a fragment naming no piece is a descriptor — shared with the next piece ("Kundan & pearl
+  // jhumkas", not "Kundan" + "Pearl jhumkas"), or, after "with", part of the previous one
+  // ("Gold pendant with emerald drop")
+  for (const field of [look.jewellery || "", look.accessories || ""]) {
+    if (!field.trim() || isExplicitlyNoneAccessory(field)) continue;
+    const tokens = field.split(/(\s*[,;|]\s*|\s*&\s*|\s+and\s+|\s+with\s+)/i);
+    let carry = "";
+    let carrySep = "";
+    let previous: DetectedAccessory | null = null;
+    for (let i = 0; i < tokens.length; i += 2) {
+      const part = tidy(tokens[i] ?? "");
+      const sepBefore = (tokens[i - 1] ?? "").trim().toLowerCase();
+      if (!part || part.length < 3 || isExplicitlyNoneAccessory(part) || /^(none|clean|minimal|natural|child-friendly)$/i.test(part)) continue;
+      const match = classifyPhrase(part);
+      if (!match) {
+        if (sepBefore === "with" && previous) {
+          previous.title = `${previous.title} with ${part.charAt(0).toLowerCase()}${part.slice(1)}`;
+        } else {
+          carry = carry ? `${carry}${carrySep}${part}` : part;
+          // Joined to the next piece with the separator the look used ("Kundan & pearl jhumkas")
+          const nextSep = (tokens[i + 1] ?? "").trim().toLowerCase();
+          carrySep = nextSep === "&" || nextSep === "and" ? " & " : nextSep === "with" ? " with " : ", ";
+        }
+        continue;
+      }
+      const lowered = carry ? `${part.charAt(0).toLowerCase()}${part.slice(1)}` : part;
+      const title = carry ? `${carry}${carrySep}${lowered}` : part;
+      carry = "";
+      carrySep = "";
+      previous = addPiece(match, title);
     }
   }
 
@@ -3643,7 +3944,9 @@ export function decomposeOutfitGarments(
   const apparelPieces = pieces.filter((p) => {
     const c = (p?.category || "").toLowerCase();
     const n = (p?.name || "").toLowerCase();
-    if (!n) return false;
+    // A piece the stylist marked as absent ("Layer: None") is not a garment to shop for; it
+    // used to become a requirement named "None" (as a jacket) that any jacket satisfied
+    if (!n || isMissingValueLabel(n)) return false;
     if (
       c.includes("foot") ||
       c.includes("shoe") ||
@@ -4136,6 +4439,10 @@ export function decomposeOutfitGarments(
     });
   }
 
+  // Sets are shopped whole: a saree alone (no separate blouse), a kurta / lehenga / sherwani set
+  // with its bottom and dupatta as ONE item (see consolidateOutfitSets)
+  finalGarments = consolidateOutfitSets(finalGarments);
+
   // A saree blouse is bought to match its saree: unless the look names a blouse colour of its
   // own, it is searched in the saree's colour (never a generic white/cream blouse).
   const sareeGarment = finalGarments.find((x) => x.subcat === "saree");
@@ -4160,10 +4467,15 @@ export function decomposeOutfitGarments(
       color = dominantHumanColor && !GARMENT_NOUN_PATTERN.test(dominantHumanColor) ? dominantHumanColor : "Classic";
     }
     if (isEthnicBottom) {
-      const isNeutralEthnicColor = /\b(white|off-white|cream|ivory|beige|gold|black|maroon)\b/i.test(color || "");
-      if (!isNeutralEthnicColor) {
-        color = "Off-White";
-      }
+      // The bottom's own colour (its name or detail) wins; otherwise it matches the look — a
+      // champagne crop top's "Dhoti Pants" were searched as off-white. Off-White is only the
+      // last resort when the look has no usable colour either.
+      const ownColour =
+        extractBaseColorFromText(rawClean) ||
+        extractBaseColorFromText(g.attrText) ||
+        extractBaseColorFromText(pieces.find((p) => (p?.name || "").trim() === g.rawTitle.trim())?.detail);
+      const lookColour = dominantHumanColor && !GARMENT_NOUN_PATTERN.test(dominantHumanColor) && extractColorFromText(dominantHumanColor) ? dominantHumanColor : "";
+      color = ownColour || lookColour || "Off-White";
     }
 
     // For inner tops/shirts under a coordinated outfit/vest set/suit:
@@ -4514,7 +4826,6 @@ export function planRequirementSpecs(
 ): RequirementSpec[] {
   const specs: RequirementSpec[] = [];
   const skinTone = profile.appearance?.skinTone || "Medium";
-  const undertone = profile.appearance?.undertone || "Warm";
   const pieces = Array.isArray(look.pieces) ? look.pieces : [];
   const occ = (profile.occasion || "").toLowerCase();
   const styles = (profile.style || []).map((s) => s.toLowerCase());
@@ -4590,178 +4901,45 @@ export function planRequirementSpecs(
   const includeAccessories =
     applicableCategories.includes("accessories") || (applicableCategories as string[]).includes("footwear-accessories");
 
-  // 2. Dynamic Jewellery Requirements (Earrings, Jhumkas, Necklaces, Chains, Bangles, Bracelets, Watches, Rings, Maang Tikkas)
+  // 2. Jewellery Requirements: one per piece the LOOK itself names (its jewellery text and
+  // jewellery pieces), searched in the look's own words for every style — a satin gown's
+  // "Delicate diamond drop earrings", jeans' "Minimal gold hoops", a saree's "Kundan & pearl
+  // jhumkas". The profile's occasion no longer swaps them for templates (kundan jhumkas for every
+  // look of a festive profile, minimal gold studs for every look of an office one), no brand is
+  // put in the query, and nothing is invented when the look has no jewellery.
   if (includeJewellery) {
     const jewelleryItems = dynamicAccessories.filter((a) => a.category === "jewellery");
-
-    if (jewelleryItems.length > 0) {
-      for (const item of jewelleryItems) {
-        let styleReq = "";
-        let searchQuery = "";
-        let materialHint = "";
-
-        if (item.type === "earrings") {
-          if (isGarbaOrNavratri || isTraditionalOrFestive) {
-            styleReq = isGarbaOrNavratri
-              ? "Authentic oxidised silver tribal dome jhumkas with ghungroo bell drops"
-              : `Festive ${undertone} gold-plated kundan or pearl chandbali earrings`;
-            searchQuery = `${targetGender} ${isGarbaOrNavratri ? "oxidised silver jhumkas" : "kundan jhumkas"} Zaveri Pearls Priyaasi Myntra Nykaa`;
-            materialHint = isGarbaOrNavratri
-              ? "Oxidised German silver / brass with mirror or ghungroo drops"
-              : "Gold-plated brass with kundan stones and faux pearls";
-          } else {
-            styleReq = isOfficeOrFormal
-              ? `Understated minimal stud or sleek huggie earrings (${undertone} gold-tone)`
-              : isDateNight
-                ? `Delicate crystal drop earrings harmonizing with your ${undertone} undertone`
-                : `${item.title} (${undertone} undertone harmony)`;
-            searchQuery = isOfficeOrFormal
-              ? `${targetGender} minimal gold stud earrings GIVA OR Myntra OR Nykaa`
-              : `${targetGender} ${item.title} Myntra Nykaa AJIO`;
-            materialHint = isOfficeOrFormal
-              ? "Minimalist 14K/18K gold-plated / sterling silver / delicate pearl studs"
-              : "Fashion jewellery / gold-tone plated / brass";
-          }
-        } else if (item.type === "necklace") {
-          if (persona === "man" || targetGender === "men") {
-            const isGroomOrRoyal =
-              `${look.outfit || ""} ${look.title || ""} ${look.note || ""}`.toLowerCase().includes("sherwani") ||
-              `${look.outfit || ""} ${look.title || ""}`.toLowerCase().includes("groom") ||
-              `${look.outfit || ""} ${look.title || ""}`.toLowerCase().includes("wedding");
-            if (isGroomOrRoyal) {
-              styleReq = `Royal multi-strand pearl groom moti mala complementing sherwani`;
-              searchQuery = `men royal wedding groom pearl moti mala sherwani Myntra AJIO`;
-              materialHint = "Multi-strand faux pearl beads with emerald or ruby spacer accents";
-            } else {
-              styleReq = `Minimalist masculine curb chain or sleek kada bracelet`;
-              searchQuery = `men minimal stainless steel curb chain GIVA Myntra`;
-              materialHint = "Surgical grade stainless steel or 925 sterling silver chain";
-            }
-          } else if (isGarbaOrNavratri || isTraditionalOrFestive) {
-            styleReq = `Traditional ${undertone} gold-plated kundan or temple choker / necklace set`;
-            searchQuery = `${targetGender} ${item.title} kundan choker necklace Zaveri Pearls Myntra Nykaa`;
-            materialHint = "Gold-plated brass with kundan, meenakari, or faux pearls";
-          } else {
-            styleReq = `Minimalist sleek pendant chain or refined necklace (${undertone} tone)`;
-            searchQuery = `${targetGender} ${item.title} minimal pendant chain necklace GIVA Myntra Nykaa`;
-            materialHint = "Sterling silver / 18K gold plated / minimalist chain";
-          }
-        } else if (item.type === "bracelet") {
-          if (persona === "man" || targetGender === "men") {
-            // Men's wristwear is searched as the look names it (kada, leather bracelet, chain
-            // bracelet...), never swapped for women's kundan bangles or bangle stacks.
-            styleReq = `${item.title} for men, coordinating with the outfit's metal tones`;
-            searchQuery = `men ${item.title}${/\b(kadas?|bracelets?|cuffs?|bands?)\b/i.test(item.title) ? "" : " bracelet"}`;
-            materialHint = item.material || "Stainless steel / sterling silver / leather";
-          } else if (isGarbaOrNavratri || isTraditionalOrFestive) {
-            styleReq = isGarbaOrNavratri
-              ? "Stack of textured oxidised silver bangles with delicate ghungroos"
-              : "Traditional gold-plated kundan openable kada pair or festive bangle stack";
-            searchQuery = `${targetGender} ${isGarbaOrNavratri ? "oxidised silver bangles kada" : "traditional kundan bangles"} Zaveri Pearls Myntra AJIO`;
-            materialHint = isGarbaOrNavratri ? "Oxidised silver plating with ghungroos" : "Gold-plated brass with meenakari or kundan work";
-          } else {
-            styleReq = `Sleek minimal cuff, delicate chain bracelet, or slim bangle (${undertone} gold-tone)`;
-            searchQuery = `${targetGender} ${item.title} minimal sleek bracelet bangle GIVA OR Myntra OR Nykaa`;
-            materialHint = "Sleek delicate gold-tone bangle / minimalist cuff / link bracelet";
-          }
-        } else if (item.type === "watch") {
-          styleReq = `Sophisticated analog watch with clean dial and coordinating leather or metallic mesh strap`;
-          searchQuery = `${targetGender} ${item.title} analog watch Titan Fossil Myntra Tata CLiQ`;
-          materialHint = "Stainless steel / leather strap with water resistance";
-        } else if (item.type === "ring") {
-          styleReq = isTraditionalOrFestive
-            ? `Traditional adjustable cocktail ring with intricate floral or kundan motif`
-            : `Minimalist polished band or sculptural statement ring in ${undertone} finish`;
-          searchQuery = `${targetGender} ${item.title} ring band GIVA Myntra Nykaa`;
-          materialHint = "Sterling silver / gold-plated brass with cubic zirconia or kundan";
-        } else if (item.type === "maang_tikka") {
-          styleReq = `Delicate festive maang tikka with pearl drops and kundan embellishments`;
-          searchQuery = `women ${item.title} maang tikka Zaveri Pearls Priyaasi Myntra Nykaa`;
-          materialHint = "Gold-plated alloy with kundan and pearl beads";
-        } else {
-          styleReq = `${item.title} complementing the outfit palette and ${undertone} undertone`;
-          searchQuery = `${targetGender} ${item.title} Myntra Nykaa AJIO`;
-          materialHint = "Curated jewellery";
-        }
-
-        specs.push({
-          category: "jewellery",
-          itemTitle: item.title,
-          itemSubcategory: item.type,
-          targetGender,
-          stylingRequirement: styleReq,
-          searchQuery: searchQuery.trim(),
-          preferredRetailers: ["Myntra", "AJIO", "Nykaa Fashion", "Tata CLiQ"],
-          materialHint,
-          matchContext: `${item.title} complementing the silhouette and harmonizing with your ${undertone} undertone.`,
-        });
-      }
-    } else {
-      // Fallback if no specific jewellery was found in look, but category was explicitly selected
-      if (persona === "man" || targetGender === "men") {
-        if (isGarbaOrNavratri || isTraditionalOrFestive) {
-          specs.push({
-            category: "jewellery",
-            itemTitle: "Men's Festive Kada & Classic Watch",
-            itemSubcategory: "bracelet",
-            targetGender,
-            stylingRequirement: "Traditional solid metallic kada bracelet and classic analog watch",
-            searchQuery: `men festive brass kada bracelet analog watch Titan Myntra AJIO`,
-            preferredRetailers: ["Myntra", "AJIO", "Tata CLiQ"],
-            materialHint: "Solid stainless steel or brass with antique gold finish",
-            matchContext: "Traditional masculine jewellery accent complementing festive ethnic cuffs.",
-          });
-        } else {
-          specs.push({
-            category: "jewellery",
-            itemTitle: "Men's Minimalist Analog Watch",
-            itemSubcategory: "watch",
-            targetGender,
-            stylingRequirement: "Clean analog watch with refined leather or metal strap",
-            searchQuery: `men analog watch Titan Fossil Myntra Tata CLiQ`,
-            preferredRetailers: ["Myntra", "AJIO", "Tata CLiQ"],
-            materialHint: "Stainless steel case with mineral glass",
-            matchContext: "Understated masculine accessory providing polished wrist detail.",
-          });
-        }
-      } else if (isGarbaOrNavratri || isTraditionalOrFestive) {
-        specs.push({
-          category: "jewellery",
-          itemTitle: isGarbaOrNavratri ? "Oxidised Silver Traditional Jhumkas" : "Kundan / Pearl Jhumkas",
-          itemSubcategory: "earrings",
-          targetGender,
-          stylingRequirement: isGarbaOrNavratri
-            ? "Authentic oxidised silver tribal dome jhumkas with ghungroo bell drops"
-            : `Festive ${undertone} gold-plated kundan or pearl chandbali earrings`,
-          searchQuery: `${targetGender} ${isGarbaOrNavratri ? "oxidised silver jhumkas" : "kundan jhumkas"} Zaveri Pearls Priyaasi Myntra Nykaa`,
-          preferredRetailers: ["Myntra", "AJIO", "Nykaa Fashion", "Tata CLiQ"],
-          materialHint: isGarbaOrNavratri
-            ? "Oxidised German silver / brass with mirror or ghungroo drops"
-            : "Gold-plated brass with kundan stones and faux pearls",
-          matchContext: "Traditional jhumkas with authentic movement that beautifully complement festive lighting.",
-        });
-      } else {
-        const earTitle = isOfficeOrFormal ? "Minimal Stud Earrings" : isDateNight ? "Dainty Crystal Drop Earrings" : "Earrings";
-        specs.push({
-          category: "jewellery",
-          itemTitle: earTitle,
-          itemSubcategory: "earrings",
-          targetGender,
-          stylingRequirement: isOfficeOrFormal
-            ? `Understated minimal stud or sleek huggie earrings (${undertone} gold-tone)`
-            : isDateNight
-              ? `Delicate crystal drop earrings harmonizing with your ${undertone} undertone`
-              : `${earTitle} (${undertone} undertone harmony)`,
-          searchQuery: isOfficeOrFormal
-            ? `${targetGender} minimal gold stud earrings GIVA OR Myntra OR Nykaa`
-            : `${targetGender} ${earTitle} Myntra Nykaa AJIO`,
-          preferredRetailers: ["Myntra", "AJIO", "Nykaa Fashion", "Tata CLiQ"],
-          materialHint: isOfficeOrFormal
-            ? "Minimalist 14K/18K gold-plated / sterling silver / delicate pearl studs"
-            : "Fashion jewellery / gold-tone plated / brass",
-          matchContext: `Understated design tailored to balance your neckline geometry and silhouette.`,
-        });
-      }
+    for (const item of jewelleryItems) {
+      const isMenWristwear = item.type === "bracelet" && (persona === "man" || targetGender === "men");
+      const searchQuery = isMenWristwear
+        ? `men ${item.title}${/\b(kadas?|bracelets?|cuffs?|bands?)\b/i.test(item.title) ? "" : " bracelet"}`
+        : `${targetGender} ${item.title}`;
+      specs.push({
+        category: "jewellery",
+        itemTitle: item.title,
+        itemSubcategory: item.type,
+        targetGender,
+        stylingRequirement: item.sourceDetail ? `${item.title} (${item.sourceDetail})` : item.title,
+        searchQuery: searchQuery.replace(/\s+/g, " ").trim(),
+        preferredRetailers: ["Myntra", "AJIO", "Nykaa Fashion", "Tata CLiQ"],
+        materialHint: item.material || undefined,
+        matchContext: item.sourceDetail || `${item.title}, as styled in this look.`,
+      });
+    }
+    // The look names jewellery without a specific piece ("Traditional jewellery"): searched in
+    // the look's own words rather than a piece chosen here
+    const lookJewellery = (look.jewellery || "").replace(/[.\s]+$/, "").trim();
+    if (jewelleryItems.length === 0 && lookJewellery.length > 2 && !isExplicitlyNoneAccessory(lookJewellery) && !isMissingValueLabel(lookJewellery)) {
+      specs.push({
+        category: "jewellery",
+        itemTitle: lookJewellery,
+        itemSubcategory: "other",
+        targetGender,
+        stylingRequirement: lookJewellery,
+        searchQuery: `${targetGender} ${lookJewellery}`,
+        preferredRetailers: ["Myntra", "AJIO", "Nykaa Fashion", "Tata CLiQ"],
+        matchContext: `${lookJewellery}, as styled in this look.`,
+      });
     }
   }
 
@@ -8285,7 +8463,7 @@ const FOOTWEAR_ALTERNATIVE_NAMES: Record<string, string> = {
 /** One discarded product candidate, logged so an empty category can be traced to its cause. */
 export interface CandidateRejection {
   category: string;
-  provider: "tavily" | "openai_web_search" | "retailer_search";
+  provider: "serpapi_lens" | "tavily" | "openai_web_search" | "retailer_search";
   /** Where the URL came from: a search index result/citation (or the store's own search), or only the model's text. */
   urlSource: "search_index" | "model_text";
   retailer: string;
@@ -8357,6 +8535,8 @@ async function searchAlternativesForRequirement(
    * verified as products; the caller may offer the relevant ones as search links.
    */
   searchPageSink?: DiscoveredSearchPage[],
+  /** Google Lens matches for the look's generated image (one search per look, shared by every requirement). */
+  lensMatches: LensMatch[] = [],
 ): Promise<ProductResult[]> {
   const budgetInstruction = budgetLimit
     ? `CRITICAL BUDGET CONSTRAINT: User's budget is strictly under ₹${budgetLimit}. All alternatives must stay within ₹${budgetLimit} where possible. Never exceed ₹${budgetLimit} without marking.`
@@ -8428,7 +8608,7 @@ MATERIAL: <material description, e.g. Art Silk, Gold-Plated Brass, Faux Leather,
     imageUrl?: string;
     // Details (title/price/image) were written by the LLM rather than read from a search index
     modelAuthored?: boolean;
-    provider: "tavily" | "openai_web_search";
+    provider: "serpapi_lens" | "tavily" | "openai_web_search";
     // The URL itself was returned by a search index (Tavily result or a web_search citation),
     // so it is known to exist even when the store blocks automated page verification.
     fromSearchIndex: boolean;
@@ -8499,7 +8679,89 @@ MATERIAL: <material description, e.g. Art Silk, Gold-Plated Brass, Faux Leather,
     openaiRejectedUrls: [] as string[],
     openaiParseError: undefined as string | undefined,
     citations: 0,
+    lensMatches: lensMatches.length,
+    lensCandidates: 0,
   };
+
+  // 0. Google Lens (SerpAPI) visual matches for the generated look image. Lens returns products
+  // for the WHOLE outfit, so matches are offered only to outfit and footwear requirements
+  // (LENS_ROUTED_CATEGORIES), and each must positively BE this requirement's kind of item
+  // (lensMatchFitsRequirement) and pass the usual consistency rules (audience, colour…) before it
+  // becomes a candidate. Candidates then go through exactly the same URL checks and product-page
+  // verification as Tavily and OpenAI results. Lens prices, brands and availability are never used.
+  let lensAdded = 0;
+  if (lensMatches.length > 0) {
+    // Why each Lens match did not become a candidate here (counts + a few examples, no PII)
+    const skipped: Record<string, number> = {};
+    const examples: string[] = [];
+    const skip = (reason: string, title: string, detail?: string) => {
+      skipped[reason] = (skipped[reason] ?? 0) + 1;
+      if (examples.length < 6) examples.push(`${reason}: ${title.slice(0, 70)}${detail ? ` (${detail.slice(0, 90)})` : ""}`);
+    };
+    if (!LENS_ROUTED_CATEGORIES.has(spec.category)) {
+      skipped.category_not_routed = lensMatches.length;
+    } else {
+      const lensPersona: PersonaType | undefined =
+        spec.targetGender === "women" ? "woman"
+          : spec.targetGender === "men" ? "man"
+            : spec.targetGender === "child" || spec.targetGender === "boys" || spec.targetGender === "girls" ? "child"
+              : undefined;
+      for (const match of lensMatches) {
+        const rawTitle = match.title.replace(/\|.*$/, "").replace(/^Buy\s+/i, "").trim();
+        if (lensAdded >= LENS_CANDIDATES_PER_REQUIREMENT) {
+          skip("candidate_limit", rawTitle);
+          continue;
+        }
+        if (!rawTitle) {
+          skip("missing_title", match.url);
+          continue;
+        }
+        const fit = lensMatchFitsRequirement(spec, rawTitle, match.url);
+        if (!fit.ok) {
+          skip(fit.reason, rawTitle, fit.detail);
+          continue;
+        }
+        const brand = guessBrandFromTitle(rawTitle, match.retailer);
+        const consistency = checkProductConsistency(
+          rawTitle, brand, spec.category, match.url, undefined, lensPersona, spec.itemSubcategory, spec.dominantColor,
+          undefined, undefined, profile.occasion, undefined, spec.targetGender, spec.itemTitle,
+        );
+        if (!consistency.isConsistent) {
+          // Audience, colour, occasion and other existing rules; the reason without the URL
+          skip("consistency_failed", rawTitle, (consistency.reason ?? "").replace(/\s*\(https?:\/\/[^)]*\)\s*$/, "").split(": ")[0]);
+          continue;
+        }
+        const canonicalUrl = acceptProductUrl(match.url, "serpapi_lens", "search_index", rawTitle);
+        if (!canonicalUrl) {
+          skip("url_rejected", rawTitle);
+          continue;
+        }
+        const identityKey = getProductIdentityKey(rawTitle, brand);
+        if (seenCanonicalUrls.has(canonicalUrl) || seenIdentityKeys.has(identityKey)) {
+          skip("duplicate", rawTitle);
+          continue;
+        }
+        seenCanonicalUrls.add(canonicalUrl);
+        seenIdentityKeys.add(identityKey);
+        candidateList.push({
+          tier: assignPriceTier(undefined, budgetLimit),
+          productTitle: rawTitle,
+          brand,
+          retailer: getRetailerFromUrl(canonicalUrl) || match.retailer,
+          url: canonicalUrl,
+          imageUrl: match.imageUrl,
+          provider: "serpapi_lens",
+          fromSearchIndex: true,
+        });
+        lensAdded++;
+      }
+    }
+    discovery.lensCandidates = lensAdded;
+    logger.info(
+      { item: spec.itemTitle, category: spec.category, lensMatches: lensMatches.length, accepted: lensAdded, skipped, examples },
+      "Google Lens matches screened for requirement",
+    );
+  }
 
   // 1. Primary fast live web search: Tavily (direct <1.5s live search)
   const tavilyHealth = getTavilyKeyDiagnostics();
@@ -8614,7 +8876,7 @@ MATERIAL: <material description, e.g. Art Silk, Gold-Plated Brass, Faux Leather,
       let candIdx = 0;
 
       for (const res of tavilyResp.results || []) {
-        if (candidateList.length >= 10) break;
+        if (candidateList.length - lensAdded >= 10) break;
 
         const acceptedUrl = res.url ? acceptProductUrl(res.url, "tavily", "search_index", res.title) : null;
         if (!acceptedUrl) {
@@ -8736,8 +8998,10 @@ MATERIAL: <material description, e.g. Art Silk, Gold-Plated Brass, Faux Leather,
   }
 
   // 2. Discover across more retailers via OpenAI if candidates are few or retailer diversity is low
-  const uniqueCandidateRetailers = new Set(candidateList.map((c) => c.retailer.toLowerCase()));
-  if (candidateList.length < 5 || uniqueCandidateRetailers.size < 2) {
+  // Counted without Google Lens candidates, so Tavily and OpenAI behave exactly as before Lens was added
+  const textCandidates = candidateList.filter((c) => c.provider !== "serpapi_lens");
+  const uniqueCandidateRetailers = new Set(textCandidates.map((c) => c.retailer.toLowerCase()));
+  if (textCandidates.length < 5 || uniqueCandidateRetailers.size < 2) {
     try {
       const openai = getOpenAIClient();
       // Only identifying fields are requested. Prices, images and materials asked of the model
@@ -8878,7 +9142,7 @@ Strictly adhere to:
           const finalBrand = (typeof prod.brand === "string" && prod.brand.trim()) || finalTitle.split(" ")[0] || "Curated";
           const identityKey = getProductIdentityKey(finalTitle, finalBrand);
 
-          if (!seenCanonicalUrls.has(canonicalUrl) && !seenIdentityKeys.has(identityKey) && candidateList.length < 12) {
+          if (!seenCanonicalUrls.has(canonicalUrl) && !seenIdentityKeys.has(identityKey) && candidateList.length - lensAdded < 12) {
             seenCanonicalUrls.add(canonicalUrl);
             seenIdentityKeys.add(identityKey);
             const modelRetailer = typeof prod.retailer === "string" ? prod.retailer : "";
@@ -8967,7 +9231,7 @@ Strictly adhere to:
           const finalBrand = brand || finalTitle.split(" ")[0] || "Curated";
           const identityKey = getProductIdentityKey(finalTitle, finalBrand);
 
-          if (!seenCanonicalUrls.has(canonicalUrl) && !seenIdentityKeys.has(identityKey) && candidateList.length < 12) {
+          if (!seenCanonicalUrls.has(canonicalUrl) && !seenIdentityKeys.has(identityKey) && candidateList.length - lensAdded < 12) {
             seenCanonicalUrls.add(canonicalUrl);
             seenIdentityKeys.add(identityKey);
             const { price } = normalizePrice(rawPrice, "INR");
@@ -8992,9 +9256,9 @@ Strictly adhere to:
       }
 
       // Fallback to citations if fewer than 4 candidates were parsed
-      if (candidateList.length < 4 && citations.length > 0) {
+      if (candidateList.length - lensAdded < 4 && citations.length > 0) {
         for (const cit of citations) {
-          if (candidateList.length >= 12) break;
+          if (candidateList.length - lensAdded >= 12) break;
           if (seenCanonicalUrls.has(getCanonicalProductUrl(cit.url))) continue;
           const acceptedCitationUrl = acceptProductUrl(cit.url, "openai_web_search", "search_index", cit.title);
           if (!acceptedCitationUrl) continue;
@@ -9211,6 +9475,27 @@ Strictly adhere to:
       );
     }
 
+    // A garment whose name states no colour is judged by the store's own colour field: an
+    // "Embellished Crop Top" the store lists as Black is not the look's champagne crop top
+    if (
+      spec.category === "outfit" &&
+      pageData.success &&
+      pageData.color &&
+      !extractBaseColorFromText(finalTitle) &&
+      isOutfitColorMismatch(pageData.color, spec.dominantColor) &&
+      // Stores file champagne garments under their pale neutral colour fields
+      !(/\bchampagne\b/i.test(spec.dominantColor || "") && /\b(beige|cream|nude|off[\s-]*white|ivory|gold)/i.test(pageData.color))
+    ) {
+      rejectCandidate({
+        reason: `Color mismatch: store lists ${pageData.color}, expected ${spec.dominantColor}: ${finalTitle}`,
+        httpStatus: pageData.httpStatus,
+        priceVerification: priceVerified ? "verified" : "unverified",
+        categoryValidation: "failed",
+        categoryValidationDetail: `Store colour ${pageData.color} is not ${spec.dominantColor}`,
+      });
+      return null;
+    }
+
     // Post-verification consistency check on resolved data
     const postConsistency = checkProductConsistency(
       finalTitle,
@@ -9264,6 +9549,8 @@ Strictly adhere to:
     );
     if (priceVerified) matchScore = Math.min(matchScore + 2, 95);
     if (urlType === "exact_product") matchScore = Math.min(matchScore + 2, 95);
+    // Google Lens found it by visual similarity to the generated look (text scores can't see that)
+    if (cand.provider === "serpapi_lens") matchScore = Math.min(matchScore + 3, 95);
 
     const symbol = "₹";
     const formattedPrice = finalPrice ? `${symbol}${finalPrice.toLocaleString("en-IN")}` : undefined;
@@ -9479,11 +9766,33 @@ export async function searchProductsForLook(
           : plannedSpecs.filter((s) => s.category === requestedCategory)
         : plannedSpecs;
 
+    // Google Lens on the generated look image: ONE search per look (cached by image hash), its
+    // matches shared by the outfit/footwear requirements below. Skipped without a key, without a
+    // real generated image, or when no outfit/footwear item is searched (no credit spent on a
+    // jewellery-only request); a failure never stops the other providers.
+    const lens = specsToSearch.some((s) => LENS_ROUTED_CATEGORIES.has(s.category))
+      ? await findLensMatchesForLook(look.imageUrl)
+      : { matches: [] as LensMatch[] };
+    if (lens.failure && getSerpApiKeyDiagnostics().isConfigured) {
+      diagnostics.push({
+        provider: "serpapi",
+        status: lens.failure.status,
+        keyName: "SERPAPI_API_KEY",
+        message: lens.failure.message,
+        suggestedFix:
+          lens.failure.status === "invalid_key"
+            ? "Your SERPAPI_API_KEY is invalid. Copy a valid key from serpapi.com/manage-api-key into the server environment."
+            : lens.failure.status === "rate_limited"
+              ? "SerpAPI search credits are used up or rate-limited. Check your plan at serpapi.com; the other search providers are used meanwhile."
+              : "Google Lens search failed this time; the other search providers were used. Retry later.",
+      });
+    }
+
     // Search alternatives for all requirements in parallel
     const alternativePromises = specsToSearch.map(async (spec) => {
       const discoveredSearchPages: DiscoveredSearchPage[] = [];
       const prods = await searchAlternativesForRequirement(
-        spec, profile, budgetLimit, diagnostics, look, discoveredSearchPages,
+        spec, profile, budgetLimit, diagnostics, look, discoveredSearchPages, lens.matches,
       );
       return buildProductGroup(spec, prods, discoveredSearchPages);
     });
