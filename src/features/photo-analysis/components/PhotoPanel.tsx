@@ -14,10 +14,6 @@ import {
   CheckCircle2,
   RotateCcw,
   Sparkles,
-  Sun,
-  Maximize2,
-  User,
-  Shirt,
   RefreshCw,
   AlertCircle,
   Upload,
@@ -196,131 +192,8 @@ export function PhotoPanel({
             </div>
           )}
 
-          {/* SIDE-BY-SIDE INSTRUCTIONS (Moved to top as requested) */}
-          <div className="mt-6 sm:mt-8 grid gap-5 md:grid-cols-2">
-            {/* Face Selfie Instructions */}
-            <div className="flex flex-col justify-between rounded-2xl border border-[#B08A70]/35 bg-[#FAF5EE] p-5 sm:p-6 shadow-sm">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#795548]">
-                  <Sparkles size={14} className="text-[#194A49]" />
-                  <span>How to take your face selfie</span>
-                </div>
-
-                <div className="mt-4 space-y-3.5 text-xs leading-relaxed text-[#194A49]/85">
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <Sun size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Full, natural front light</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Face a window or soft front light so your skin tone is illuminated evenly without harsh shadows.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <User size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Full face in focus</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Look directly into the camera lens with your entire face clearly visible from forehead to chin.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <Sparkles size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Clear facial features</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Keep hair tucked behind ears or off forehead; remove sunglasses, hats, or heavy beauty filters.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <Maximize2 size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Eye-level portrait</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Hold phone at arm’s length at eye level for a natural, shoulders-up portrait.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Full Body Selfie Instructions */}
-            <div className="flex flex-col justify-between rounded-2xl border border-[#B08A70]/35 bg-[#FAF5EE] p-5 sm:p-6 shadow-sm">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#795548]">
-                  <Sparkles size={14} className="text-[#194A49]" />
-                  <span>How to take your full body selfie</span>
-                </div>
-
-                <div className="mt-4 space-y-3.5 text-xs leading-relaxed text-[#194A49]/85">
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <Sun size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Full, natural light</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Stand in a bright room facing the light. Avoid standing with bright windows directly behind you.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <Maximize2 size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Head-to-toe in frame</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Ensure your entire body — from the top of your head down to your shoes/feet — is visible.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <User size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Position 6–8 ft away</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Prop phone upright at waist/chest height, use the built-in timer, and step back into frame.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#194A49]/10 text-[#194A49]">
-                      <Shirt size={13} />
-                    </span>
-                    <div>
-                      <p className="font-semibold text-[#194A49]">Natural posture & attire</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Stand upright with arms relaxed by your sides. Everyday fitted clothing works best.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* SIDE-BY-SIDE SELFIE CAPTURE CARDS */}
-          <div className="mt-8 grid gap-6 md:grid-cols-2">
+          <div className="mt-6 sm:mt-8 grid gap-6 md:grid-cols-2">
             {/* Card 1: Face Selfie */}
             <div className="relative flex flex-col justify-between overflow-hidden rounded-[1.6rem] border border-[#B08A70]/30 bg-[#FAF5EE] p-5 sm:p-6 shadow-sm">
               <div className="flex items-center justify-between border-b border-[#B08A70]/20 pb-3">
@@ -363,6 +236,9 @@ export function PhotoPanel({
                     <p className="mt-1 text-xs text-muted-foreground max-w-xs">
                       Natural, shoulders-up portrait for undertone and contrast analysis.
                     </p>
+                    <span className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#194A49] bg-[#194A49]/5 border border-[#194A49]/10 rounded-full px-3 py-1">
+                      <Sparkles size={12} className="text-[#B08A70]" /> Live camera tips guide your lighting & pose
+                    </span>
                   </div>
                 )}
 
@@ -445,6 +321,9 @@ export function PhotoPanel({
                     <p className="mt-1 text-xs text-muted-foreground max-w-xs">
                       Head-to-toe silhouette to fit cuts, fabric drape, and styling proportions.
                     </p>
+                    <span className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#194A49] bg-[#194A49]/5 border border-[#194A49]/10 rounded-full px-3 py-1">
+                      <Sparkles size={12} className="text-[#B08A70]" /> Live camera tips guide your lighting & pose
+                    </span>
                   </div>
                 )}
 
