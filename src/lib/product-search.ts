@@ -284,9 +284,92 @@ type ConsolidatableGarment = {
 
 /** The noun a set's title names a component by ("palazzo", "dupatta", "choli"). */
 function setPartNoun(g: ConsolidatableGarment): string {
-  const m = /\b(palazzos?|shararas?|ghararas?|salwars?|churidars?|dhotis?|pyjamas?|pajamas?|pants?|trousers?|dupattas?|stoles?|odhnis?|chunnis?|cholis?|blouses?|crop\s*tops?)\b/i.exec(g.rawTitle);
+  const m = /\b(palazzos?|shararas?|ghararas?|salwars?|churidars?|dhotis?|pyjamas?|pajamas?|pants?|trousers?|dupattas?|stoles?|odhnis?|chunnis?|cholis?|blouses?|crop\s*tops?|shrugs?|capes?|jackets?|overlays?)\b/i.exec(g.rawTitle);
   if (m) return m[1].toLowerCase().replace(/s$/, "").replace(/^pant$/, "pants").replace(/^trouser$/, "trousers");
+  if (g.subcat === "shrug") return "shrug";
+  if (g.subcat === "jacket") return "jacket";
   return g.subcat === "dupatta" || g.subcat === "stole" ? "dupatta" : g.subcat === "inner_top" ? "blouse" : g.subcat === "crop_top" ? "crop top" : "pants";
+}
+
+/** Planned subcategory of an indo-western co-ord set (crop top + ethnic bottom [+ shrug / jacket]). */
+export const CO_ORD_SET_SUBCAT = "co_ord_set";
+/** A product sold as one multi-piece outfit set. */
+const SET_EVIDENCE_RE = /\b(sets?|co-?ords?|[23]\s*-?\s*pc|[23]\s*-?\s*pieces?|three\s*-?\s*piece|two\s*-?\s*piece|with)\b/i;
+/** Main garments that make a product something other than a crop-top co-ord set. */
+const NOT_CO_ORD_RE = /\b(sarees?|saris?|lehe?ngas?|chaniyas?|ghagras?|kurtas?|kurtis?|anarkalis?|gowns?|sherwanis?)\b/i;
+/** A set naming a top piece or an ethnic bottom (dhoti, palazzo, sharara, pants…). */
+const CO_ORD_PIECE_RE = /\b(crop\s*tops?|tops?|blouses?|bustiers?|cholis?|bralettes?|dhotis?|palazzos?|shararas?|ghararas?|pants?|trousers?|skirts?)\b/i;
+
+/**
+ * Why a product is not an indo-western co-ord set like the look's, or null: it must be sold as a
+ * set (set / co-ord / 2- or 3-piece / "with"), name a top or an ethnic bottom, and not be a saree,
+ * lehenga, kurta, anarkali, gown or sherwani.
+ */
+// The bottom of a co-ord set, by kind: a dhoti set is not met by a skirt or palazzo set
+const CO_ORD_BOTTOM_KINDS: Array<{ kind: string; re: RegExp }> = [
+  { kind: "dhoti", re: /\bdhotis?\b/i },
+  { kind: "sharara", re: /\b(shararas?|ghararas?)\b/i },
+  { kind: "palazzo", re: /\bpalazzos?\b/i },
+  { kind: "skirt", re: /\bskirts?\b/i },
+];
+
+export function coOrdSetMismatch(productText: string, requiredSetTitle?: string): string | null {
+  if (NOT_CO_ORD_RE.test(productText)) return "the product is a different ethnic outfit (saree, lehenga, kurta, gown…)";
+  if (!SET_EVIDENCE_RE.test(productText)) return "the product is a single piece, not a set";
+  // "Co-ord" / "3-piece" already says what it is; a plain "… Set" must name a top or a bottom
+  const namesCoOrd = /\b(co-?ords?|[23]\s*-?\s*pc|[23]\s*-?\s*pieces?|three\s*-?\s*piece|two\s*-?\s*piece)\b/i.test(productText);
+  if (!namesCoOrd && !CO_ORD_PIECE_RE.test(productText)) return "the product names no top or bottom of a co-ord set";
+  // The set's bottom must be the look's kind when the product names its bottom
+  if (requiredSetTitle) {
+    const requiredBottom = CO_ORD_BOTTOM_KINDS.find((k) => k.re.test(requiredSetTitle))?.kind;
+    const productBottoms = CO_ORD_BOTTOM_KINDS.filter((k) => k.re.test(productText)).map((k) => k.kind);
+    if (requiredBottom && productBottoms.length > 0 && !productBottoms.includes(requiredBottom)) {
+      return `the set's bottom is ${productBottoms.join("/")}, not ${requiredBottom}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Indo-western co-ord: a crop top / blouse / bustier with an ethnic bottom (dhoti, palazzo,
+ * sharara) — and the shrug, cape or long jacket worn over it — is sold as ONE "crop top with dhoti
+ * pants and jacket set", so it is shopped as one set (separately the pieces came back as unrelated
+ * crop tops). A western blazer or waistcoat is not part of it and stays separate.
+ */
+function consolidateCoOrdSet<T extends ConsolidatableGarment>(garments: T[], isEthnicBottom: (g: T) => boolean): T[] {
+  const bottom = garments.find((g) => isEthnicBottom(g) && g.subcat !== "trousers");
+  if (!bottom) return garments;
+  // Any other top joins the set when it is clearly one outfit with the bottom: a cape or kaftan
+  // top, a "dhoti top", a dhoti/sharara/gharara bottom (always worn as a set), or a bottom that
+  // is "matching" or in the top's own colour. A white palazzo under a terracotta top stays separate.
+  const textOf = (g: T) => `${g.rawTitle} ${g.attrText || ""}`;
+  const bottomColour = extractBaseColorFromText(textOf(bottom));
+  const formsSet = (g: T) =>
+    /\b(capes?|kaftans?|dhotis?|shararas?|ghararas?)\b/i.test(textOf(g)) ||
+    /\b(dhotis?|shararas?|ghararas?)\b/i.test(bottom.rawTitle) ||
+    /\bmatching\b/i.test(textOf(bottom)) ||
+    (!!bottomColour && bottomColour === extractBaseColorFromText(textOf(g)));
+  // (a T-shirt, henley, polo or shirt is never the top of such a set)
+  const casualTop = (g: T) => /\b(t-?shirts?|tees?|henleys?|polos?|shirts?|sweatshirts?|hoodies?)\b/i.test(g.rawTitle);
+  const top = garments.find(
+    (g) => g.subcat === "crop_top" || g.subcat === "inner_top" || (g.subcat === "top" && !casualTop(g) && formsSet(g)),
+  );
+  if (!top) return garments;
+  const layer = garments.find((g) => g.subcat === "shrug" || (g.subcat === "jacket" && !/\b(blazer|denim|leather|bomber|puffer|waistcoat)\b/i.test(g.rawTitle)));
+  const parts = [bottom, ...(layer ? [layer] : [])];
+  // Store wording for co-ord sets: "dhoti pants", and a long overlay or cape listed as a jacket/shrug
+  const storeNoun = (n: string) => (n === "dhoti" ? "dhoti pants" : n === "overlay" || n === "cape" ? "jacket" : n);
+  const nouns = [...new Set(parts.map((p) => storeNoun(setPartNoun(p))))];
+  const list = nouns.length > 1 ? `${nouns.slice(0, -1).join(", ")} and ${nouns[nouns.length - 1]}` : nouns[0];
+  const base = top.rawTitle.replace(/\s+(?:with|and|&)\s+.*$/i, "").trim();
+  const merged = {
+    ...top,
+    type: "one_piece" as const,
+    subcat: CO_ORD_SET_SUBCAT,
+    rawTitle: `${base} set with ${list}`,
+    attrText: top.attrText || top.rawTitle,
+  };
+  return [merged, ...garments.filter((g) => g !== top && !parts.includes(g))];
 }
 
 /**
@@ -304,15 +387,15 @@ export function consolidateOutfitSets<T extends ConsolidatableGarment>(garments:
   const saree = garments.find((g) => g.subcat === "saree");
   if (saree) return [saree];
 
+  const isEthnicBottom = (g: T) =>
+    g.subcat === "ethnic_bottom" || g.subcat === "palazzo" || g.subcat === "sharara" ||
+    (g.subcat === "trousers" && !/\b(jeans|denim|joggers?|cargos?|chinos?|track\s*pants?|shorts?)\b/i.test(g.rawTitle));
+
   const main =
     garments.find((g) => g.subcat === "lehenga" || g.subcat === "chaniya_choli") ??
     garments.find((g) => g.subcat === "sherwani") ??
     garments.find((g) => g.subcat === "kurta");
-  if (!main) return garments;
-
-  const isEthnicBottom = (g: T) =>
-    g.subcat === "ethnic_bottom" || g.subcat === "palazzo" || g.subcat === "sharara" ||
-    (g.subcat === "trousers" && !/\b(jeans|denim|joggers?|cargos?|chinos?|track\s*pants?|shorts?)\b/i.test(g.rawTitle));
+  if (!main) return consolidateCoOrdSet(garments, isEthnicBottom);
   const isDupatta = (g: T) => g.subcat === "dupatta" || g.subcat === "stole";
   const isPart = (g: T) => {
     if (g === main) return false;
@@ -453,6 +536,47 @@ export function jewelleryKindMismatch(requirementText: string, productTitle: str
   return null;
 }
 
+/**
+ * AJIO titles every product page with its category ("Black Trousers & Pants for Women by H&M
+ * Online"), which does not say what the link opens. The product's own name is in the URL slug
+ * ("/h-m-women-tailored-turn-up-trousers/p/…"): "H&M Women Black Tailored Turn Up Trousers".
+ * Any other title is returned unchanged.
+ */
+export function readableStoreTitle(title: string, url: string): string {
+  const generic = /^(?:buy\s+)?(.+?)\s+for\s+(women|men|girls|boys|kids|unisex)\s+by\s+(.+?)\s+online\b/i.exec(title.trim());
+  const slug = /ajio\.com\/([^/?#]+)\/p\/\d+/i.exec(url)?.[1];
+  if (!generic || !slug) return title;
+  const brand = generic[3].trim();
+  const brandTokens = new Set(brand.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  const words = decodeURIComponent(slug).toLowerCase().split(/[-_]+/).filter(Boolean);
+  // The slug starts with the brand (often twice: "shein-shein-women-…")
+  while (words.length > 1 && brandTokens.has(words[0])) words.shift();
+  if (words.length < 2) return title;
+  // Keep the category title's colour when the slug names none
+  // (the store's own word: "Burgundy", not its family name "Maroon")
+  const colour = FASHION_COLOR_PATTERNS.map((p) => p.re.exec(generic[1])?.[0]).find(Boolean);
+  if (colour && !extractColorFromText(words.join(" "))) {
+    const at = /^(women|men|girls|boys|kids|unisex)$/.test(words[0]) ? 1 : 0;
+    words.splice(at, 0, ...colour.toLowerCase().split(/\s+/));
+  }
+  const name = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  return `${brand} ${name}`;
+}
+
+/**
+ * "Cape top", "cape-sleeve blouse", "cape dress": a garment with a cape detail is that garment,
+ * not a cape/shrug layer. The cape words are replaced by the garment so layer checks skip it.
+ */
+const CAPE_GARMENT_RE = /\bcape(?:[\s-]*sleeved?s?)?[\s-]+(tops?|blouses?|kurt[ai]s?|dress(?:es)?|gowns?|kaftans?|sets?)\b|\bcape[\s-]*sleeved?s?\b/gi;
+export function withoutCapeGarments(text: string): string {
+  return (text || "").replace(CAPE_GARMENT_RE, (_m, garment?: string) => garment ?? "sleeves");
+}
+
+/** A top whose design is long or flowing: it cannot be met by a cropped one. */
+const LONG_TOP_RE = /\b(high[\s-]*low|longline|tunics?|asymmetric(?:al)?|kaftans?|dip[\s-]*hem|handkerchief[\s-]*hem)\b/i;
+/** A cropped top (crop top, bralette, bustier, tube top). */
+const CROPPED_TOP_RE = /\b(crop(?:ped)?\s*tops?|crop\b|bralettes?|bustiers?|tube\s*tops?|bandeau)\b/i;
+
 /** The words of a product URL's path (store category and product slug), lower-cased. */
 function productPathWords(url: string): string {
   try {
@@ -493,6 +617,11 @@ export function lensMatchFitsRequirement(
     // The title decides; the URL path only when the title names no garment at all
     const productKinds = kindsIn(titleText).length > 0 ? kindsIn(titleText) : kindsIn(pathText);
     if (productKinds.length === 0) return { ok: false, reason: "category_mismatch", detail: "does not name a garment" };
+    // An indo-western co-ord set needs a co-ord set, not one of its pieces or another ethnic outfit
+    if (spec.itemSubcategory === CO_ORD_SET_SUBCAT) {
+      const why = coOrdSetMismatch(titleText, spec.itemTitle);
+      return why ? { ok: false, reason: "subcategory_mismatch", detail: why } : { ok: true };
+    }
     // The planned subcategory names the kind first: a "kurta set with palazzo and dupatta" is a kurta
     const required =
       SUBCAT_GARMENT_KIND[spec.itemSubcategory || ""] ?? GARMENT_KINDS.find((k) => k.re.test(plain(spec.itemTitle)))?.kind;
@@ -836,7 +965,9 @@ export function checkProductConsistency(
   } else if (subcat ? subcat === "trousers" : (cleanName.includes("trouser") || cleanName.includes("pant"))) {
     const isTrouser = /\b(trouser|trousers|pant|pants|slacks|chinos|culottes|wide-leg|palazzo|jeans|denim|joggers?|cargos?|trackpants)\b/i.test(cleanName);
     const isUpperGarment = /(?<![tT]-)\b(shirt|shirts|t-?shirts?|tees?|kurta|kurti|blouse|camisole|blazer|jacket)\b/i.test(cleanName);
-    const isWrongType = isUpperGarment || (/\b(shorts?|bermudas?|dress|gown|saree|skirt|shoe|heel|bag)\b/i.test(cleanName) && !isTrouser);
+    // A "pant style saree" or "jumpsuit with pants" is still a saree/jumpsuit, never trousers
+    const isOtherGarment = /\b(sarees?|saris?|lehe?ngas?|gowns?|jumpsuits?|co-?ords?|kurta\s+sets?)\b/i.test(cleanName);
+    const isWrongType = isUpperGarment || isOtherGarment || (/\b(shorts?|bermudas?|dress|skirt|shoe|heel|bag)\b/i.test(cleanName) && !isTrouser);
     if (!isTrouser || isWrongType) {
       return {
         isConsistent: false,
@@ -909,6 +1040,14 @@ export function checkProductConsistency(
           reason: `Requirement is '${requiredItemTitle}', but item is a non-cropped generic top: ${productName} (${urlStr})`,
         };
       }
+    }
+    // …and the reverse: a long or flowing top (high-low, longline, tunic, asymmetric hem, kaftan)
+    // is never met by a crop top, bralette or tube top
+    if (requiredItemTitle && LONG_TOP_RE.test(requiredItemTitle) && CROPPED_TOP_RE.test(`${cleanName} ${productPathWords(urlStr)}`)) {
+      return {
+        isConsistent: false,
+        reason: `Requirement is '${requiredItemTitle}' (a long/flowing top), but item is cropped: ${productName} (${urlStr})`,
+      };
     }
     const isTop = /\b(top|tops|camisole|camisoles|blouse|blouses|shirt|shirts|tank|tee|t-shirt|corset|waistcoat|shell|bustier|crop\s*top)\b/i.test(cleanName);
     const isBottomGarment = /\b(trouser|pant|pants|slacks|chinos|jeans|shorts?|skirt)\b/i.test(cleanName);
@@ -1028,7 +1167,7 @@ export function checkProductConsistency(
       };
     }
   } else if (subcat === "jacket" || subcat === "shrug") {
-    const isShrugReq = requiredItemTitle ? /\b(shrugs?|capes?|cape\s*jackets?)\b/i.test(requiredItemTitle) : subcat === "shrug";
+    const isShrugReq = requiredItemTitle ? /\b(shrugs?|capes?|cape\s*jackets?)\b/i.test(withoutCapeGarments(requiredItemTitle)) : subcat === "shrug";
     if (isShrugReq) {
       const isShrugMatch = /\b(shrugs?|capes?|cape\s*jackets?|sheer\s*jacket|overlay|kimono)\b/i.test(fullCheckText);
       const isHeavyJacket = /\b(puffer|quilted|down\s*jacket|windbreaker|fleece|bomber|leather\s*jacket|denim\s*jacket|formal\s*blazer|suit\s*jacket)\b/i.test(cleanName);
@@ -1099,6 +1238,36 @@ export function checkProductConsistency(
           reason: `Requirement is Necklace, but item is an earring or bracelet: ${productName} (${urlStr})`,
         };
       }
+    }
+  }
+
+  // 3c. INDO-WESTERN CO-ORD SET: the product must be such a set (crop top + dhoti/palazzo/sharara
+  // [+ jacket]), never a single crop top, a saree, lehenga, kurta or gown
+  if (category === "outfit" && subcat === CO_ORD_SET_SUBCAT) {
+    const why = coOrdSetMismatch(`${cleanName} ${productPathWords(urlStr)}`, requiredItemTitle);
+    if (why) return { isConsistent: false, reason: `Requirement is an indo-western co-ord set, but ${why}: ${productName} (${urlStr})` };
+  }
+
+  // 3d. DRESS SILHOUETTE: a kaftan is its own loose silhouette, and an ethnic dress/anarkali is
+  // not a western dress — each is shown only when the recommended dress is one
+  if (category === "outfit" && subcat === "dress" && requiredItemTitle) {
+    const productText = `${cleanName} ${productPathWords(urlStr)}`;
+    if (/\bkaftans?\b/i.test(productText) && !/\bkaftans?\b/i.test(requiredItemTitle)) {
+      return { isConsistent: false, reason: `Requirement is '${requiredItemTitle}', but item is a kaftan: ${productName} (${urlStr})` };
+    }
+    // Dress length: a maxi is not met by a midi or mini (and the reverse)
+    const lengthOf = (t: string) => /\bmaxi\b|\bfloor[\s-]*length\b/i.test(t) ? "maxi" : /\bmidi\b/i.test(t) ? "midi" : /\bmini\b|\bshort\s+dress/i.test(t) ? "mini" : "";
+    const requiredLength = lengthOf(requiredItemTitle);
+    const productLength = lengthOf(cleanName);
+    if (requiredLength && productLength && requiredLength !== productLength) {
+      return { isConsistent: false, reason: `Requirement is a ${requiredLength} dress, but item is a ${productLength} dress: ${productName} (${urlStr})` };
+    }
+    if (/\b(brid(?:e|al)|wedding|engagement)\b/i.test(cleanName) && !/\b(brid(?:e|al)|wedding|engagement|gowns?)\b/i.test(requiredItemTitle)) {
+      return { isConsistent: false, reason: `Requirement is '${requiredItemTitle}', but item is a bridal/wedding gown: ${productName} (${urlStr})` };
+    }
+    const ETHNIC_DRESS_RE = /\b(ethnic|anarkalis?|kurtas?|kurtis?|indo[\s-]*western|fusion)\b/i;
+    if (ETHNIC_DRESS_RE.test(cleanName) && !ETHNIC_DRESS_RE.test(requiredItemTitle)) {
+      return { isConsistent: false, reason: `Requirement is '${requiredItemTitle}', but item is an ethnic dress: ${productName} (${urlStr})` };
     }
   }
 
@@ -3062,6 +3231,8 @@ const GARMENT_NOUN_PATTERN =
   /\b(churidar|sherwani|kurta|kurti|trousers?|pants?|shirts?|blazers?|jackets?|bombers?|coats?|cardigans?|hoodies?|vests?|waistcoats?|bundi|koti|mojris?|shoes?|dresses?|tops?|bottoms?|suits?|sets?|lehenga|choli|saree|dupatta|dupattas?|stoles?|shawls?|doshala|lohi|chaddar|angavastram|footwear|accessories)\b/i;
 
 const FASHION_COLOR_PATTERNS: Array<{ name: string; re: RegExp }> = [
+  // A look in many bright colours ("Bright Print", "multicolour", "colourful")
+  { name: "Multicolour", re: /\b(multi[\s-]*colou?r(?:ed)?|multicolou?r(?:ed)?|bright(?:ly)?[\s-]*print(?:s|ed)?|vibrant[\s-]*print(?:s|ed)?|colou?rful)\b/i },
   { name: "Off-White", re: /\b(off[\s-]*white)\b/i },
   { name: "Royal Blue", re: /\b(royal[\s-]*blue)\b/i },
   { name: "Navy Blue", re: /\b(navy[\s-]*blue|navy)\b/i },
@@ -3085,6 +3256,8 @@ const FASHION_COLOR_PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: "Champagne", re: /\bchampagne\b/i },
   { name: "Nude", re: /\b(nude|taupe)\b/i },
   { name: "Mauve", re: /\b(mauve|lilac|onion\s*pink)\b/i },
+  // Berry shades sit between wine, plum and magenta; "\b" keeps brand names like "Berrylush" out
+  { name: "Berry", re: /\b(berry|cranberry|raspberry|mulberry|merlot|oxblood)\b/i },
   { name: "Maroon", re: /\b(maroon|burgundy|wine|crimson)\b/i },
   { name: "Rust", re: /\b(rust|terracotta|brick[\s-]*red)\b/i },
   { name: "Red", re: /\bred\b/i },
@@ -3169,7 +3342,7 @@ const COLOR_FAMILY: Record<string, string> = {
   Teal: "teal", Turquoise: "teal",
   "Emerald Green": "green", "Forest Green": "green", "Sage Green": "green", "Olive Green": "green", "Mint Green": "green", Green: "green",
   "Hot Pink": "pink", "Rani Pink": "pink", "Blush Pink": "pink", "Rose Pink": "pink", Magenta: "pink", Pink: "pink",
-  Maroon: "red", Red: "red", Rust: "rust",
+  Maroon: "red", Red: "red", Rust: "rust", Berry: "berry",
   Coral: "coral", Peach: "coral", Orange: "orange",
   Mustard: "gold", Yellow: "gold", Gold: "gold", Champagne: "gold",
   Nude: "brown", Mauve: "purple",
@@ -3177,7 +3350,13 @@ const COLOR_FAMILY: Record<string, string> = {
   Black: "black",
   Beige: "brown", "Chocolate Brown": "brown", Brown: "brown",
   Purple: "purple",
+  Multicolour: "multi",
 };
+// Pale, neutral or monochrome colours: never the "bright print" of a multicolour look
+const MUTED_COLORS = new Set([
+  "Off-White", "White", "Cream", "Beige", "Nude", "Black", "Grey", "Charcoal", "Slate", "Silver",
+  "Mauve", "Blush Pink", "Sky Blue", "Mint Green", "Sage Green", "Chocolate Brown", "Brown",
+]);
 // Families close enough to be shown for each other
 const COMPATIBLE_FAMILIES: Record<string, string[]> = {
   grey: ["black"],
@@ -3186,11 +3365,14 @@ const COMPATIBLE_FAMILIES: Record<string, string[]> = {
   blue: ["teal"],
   green: ["teal"],
   rust: ["red", "brown", "orange"],
-  red: ["rust"],
+  red: ["rust", "berry"],
   brown: ["rust"],
   coral: ["pink", "orange"],
   orange: ["coral", "rust"],
-  pink: ["coral"],
+  pink: ["coral", "berry"],
+  // Stores list berry garments as maroon/wine, plum or magenta
+  berry: ["red", "purple", "pink"],
+  purple: ["berry"],
 };
 
 /**
@@ -3203,6 +3385,12 @@ export function isOutfitColorMismatch(productText: string, expectedColor?: strin
   if (!expectedFamily) return false;
   if (/\b(multi[\s-]*colou?r(?:ed)?|multicolou?r)\b/i.test(productText)) return false;
   const productColors = findColorMentions(productText).filter((m) => !m.isEmbellishment);
+  if (expectedFamily === "multi") {
+    // A bright multicolour look is not met by a pale or monochrome product (lilac polka dots,
+    // black-and-white stripes): it must name at least one non-muted colour
+    if (/\b(pastels?|monochrome|lilac|lavender)\b/i.test(productText) && !productColors.some((m) => !MUTED_COLORS.has(m.name))) return true;
+    return productColors.length > 0 && productColors.every((m) => MUTED_COLORS.has(m.name));
+  }
   if (productColors.length === 0) return false;
   const allowed = new Set([expectedFamily, ...(COMPATIBLE_FAMILIES[expectedFamily] || [])]);
   return !productColors.some((m) => allowed.has(COLOR_FAMILY[m.name]));
@@ -3798,7 +3986,7 @@ export function buildWomenGarmentQuery(
     if (lowerBase.includes("embroidered") || lowerBase.includes("mirror")) {
       terms.push("embroidered");
     }
-  } else if (subcat === "shrug" || /\b(?:shrugs?|capes?|cape\s*jackets?)\b/i.test(lowerBase)) {
+  } else if (subcat === "shrug" || /\b(?:shrugs?|capes?|cape\s*jackets?)\b/i.test(withoutCapeGarments(lowerBase))) {
     if (lowerBase.includes("net")) {
       terms.push("net shrug cape jacket");
     } else {
@@ -4031,9 +4219,9 @@ export function decomposeOutfitGarments(
     !extractColorFromText(name) && extractGarmentAttributes(name).design.length === 0 && name.trim().split(/\s+/).length <= 2;
 
   const isLayer = (t: string) =>
-    /\b(blazer|jacket|coat|shrug|cardigan|vest|waistcoat|nehru\s*jacket|overcoat|trench|bomber|cape)\b/i.test(t);
+    /\b(blazer|jacket|coat|shrug|cardigan|vest|waistcoat|nehru\s*jacket|overcoat|trench|bomber|cape)\b/i.test(withoutCapeGarments(t));
   const getLayerSubcat = (t: string) => {
-    const lower = t.toLowerCase();
+    const lower = withoutCapeGarments(t).toLowerCase();
     if (/\b(shrugs?|capes?|cape\s*jackets?)\b/i.test(lower)) return "shrug";
     if (/\bblazer\b/i.test(lower)) return "blazer";
     if (/\b(waistcoats?|vests?|gilets?)\b/i.test(lower)) return "waistcoat";
@@ -4078,7 +4266,7 @@ export function decomposeOutfitGarments(
       } else if (/\b(crop\s*tops?|cropped\s*tops?|bustiers?|bralettes?|corsets?)\b/i.test(n)) {
         type = "top";
         subcat = "crop_top";
-      } else if (/\b(shrugs?|capes?|cape\s*jackets?)\b/i.test(n)) {
+      } else if (/\b(shrugs?|capes?|cape\s*jackets?)\b/i.test(withoutCapeGarments(n))) {
         type = "layer";
         subcat = "shrug";
       } else if (/\b(peplum\s*(?:short\s*)?kurt[ia]s?|peplum\s*tops?|peplum)\b/i.test(n) && !isMen) {
@@ -4103,6 +4291,10 @@ export function decomposeOutfitGarments(
       } else if (c.includes("layer") || c.includes("outer") || isLayer(n)) {
         type = "layer";
         subcat = getLayerSubcat(n);
+      } else if (!c.includes("bottom") && /\b(tops?|blouses?|bustiers?|corsets?|bralettes?)\s*$/i.test(n.trim())) {
+        // "Dhoti Top", "Palazzo Top": the top of a set is a top, though it names the set's bottom
+        type = "top";
+        subcat = /\b(bustiers?|corsets?|bralettes?)\b/i.test(n) ? "crop_top" : /\bblouses?\b/i.test(n) ? "inner_top" : "top";
       } else if (c.includes("bottom") || isBottom(n)) {
         type = "bottom";
         if (/\b(shorts?|bermudas?)\b/i.test(n)) subcat = "shorts";
@@ -4112,9 +4304,9 @@ export function decomposeOutfitGarments(
         else if (/\b(palazzos?|shararas?|ghararas?|tulips?|cowls?)\b/i.test(n)) subcat = "palazzo";
         else subcat = "trousers";
       } else if (
-        isMen
-          ? isOnePiece(n) || (c.includes("outfit") && !isTop(n) && !isBottom(n))
-          : c.includes("outfit") || isOnePiece(n)
+        // An "Outfit" piece is a one-piece garment only when its name is not a top or bottom
+        // (a women's "Outfit: Top" is a top, not a dress)
+        isOnePiece(n) || (c.includes("outfit") && !isTop(n) && !isBottom(n))
       ) {
         type = "one_piece";
         if (/\b(saree|sari)\b/i.test(n)) subcat = "saree";
@@ -4124,7 +4316,7 @@ export function decomposeOutfitGarments(
       } else {
         type = "top";
         if (/\b(crop\s*tops?|cropped\s*tops?|bustiers?|bralettes?|corsets?)\b/i.test(n)) subcat = "crop_top";
-        else if (/\b(shrugs?|capes?|cape\s*jackets?)\b/i.test(n)) { type = "layer"; subcat = "shrug"; }
+        else if (/\b(shrugs?|capes?|cape\s*jackets?)\b/i.test(withoutCapeGarments(n))) { type = "layer"; subcat = "shrug"; }
         else if (/\b(peplum|kurta|kurtis?)\b/i.test(n)) subcat = "kurta";
         else if (/\b(t-?shirts?|tees?)\b/i.test(n)) subcat = "top";
         else if (/(?<![tT]-)\b(shirts?|button-down|polo)\b/i.test(n)) subcat = "shirt";
@@ -4235,7 +4427,7 @@ export function decomposeOutfitGarments(
       }
     } else {
       // Split by clause connectors: commas, semicolons, "with", "paired with", "styled with", "and", "over", "worn with"
-      const rawClauses = outfitText
+      const rawClauses = ((look.outfit || "").trim() || outfitText) // the outfit alone: the title repeats it
         .split(/[,;]|\b(?:with|paired\s+with|styled\s+with|teamed\s+with|complemented\s+by|worn\s+with|layered\s+over\s+a?|layered\s+over|over\s+a?|over|and\s+a?|along\s+with)\b/i)
         .map((s) => s.trim().replace(/^[,.\s]+|[,.\s]+$/g, ""))
         .filter((s) => s.length > 2);
@@ -4338,7 +4530,8 @@ export function decomposeOutfitGarments(
           detectedGarments.push({
             type: "one_piece",
             subcat: /\b(jumpsuit|romper)\b/i.test(lowerText) ? "jumpsuit" : isMen ? "men_outfit" : "dress",
-            rawTitle: outfitText,
+            // The outfit's own words; the look title repeats them ("… maxi dress Vibrant Printed Maxi Dress")
+            rawTitle: (look.outfit || "").trim() || outfitText,
           });
         } else {
           const hasTop = isTop(lowerText);
@@ -4435,7 +4628,7 @@ export function decomposeOutfitGarments(
     finalGarments.push({
       type: "one_piece",
       subcat: isBoy ? "boys_outfit" : ctx.isGirl ? "girls_outfit" : targetGender === "men" ? "men_outfit" : "dress",
-      rawTitle: outfitText || defaultTitle,
+      rawTitle: (look.outfit || "").trim() || outfitText || defaultTitle,
     });
   }
 
@@ -4613,8 +4806,30 @@ export function decomposeOutfitGarments(
 
     // Sarees and saree blouses are ordered by their own builder; every other garment's query
     // is reordered the same way: audience, design, colour, fabric, then the garment
-    const prioritizedQuery =
+    let prioritizedQuery =
       g.subcat === "saree" || isSareeBlouse ? searchTerms : prioritizeGarmentQuery(searchTerms, garmentAttrs, color);
+
+    // A co-ord set is searched and titled as the whole set ("… crop top set with dhoti and
+    // jacket"): the generic title/query builders keep only the top's own words
+    if (g.subcat === CO_ORD_SET_SUBCAT) {
+      const setParts = /\bset\s+with\s+(.+)$/i.exec(g.rawTitle)?.[1]?.trim();
+      const setSuffix = setParts ? `set with ${setParts}` : "set";
+      title = `${title.replace(/\s+set$/i, "").trim()} ${setSuffix}`;
+      // (the generic builder may already have added its own "set with …": dropped, so it is not doubled)
+      let baseQuery = prioritizedQuery
+        .replace(/\s+(?:myntra|ajio|nykaa(?:\s*fashion)?|amazon(?:\s*india)?|tata\s*cliq)\b.*$/i, "")
+        .replace(/\s+set(?:\s+with\s+.*)?$/i, "")
+        .trim();
+      // The query must name the set's top ("cape top"): the generic builder can pick the
+      // bottom's noun instead ("… palazzo trousers set with palazzo")
+      const topCore = title.replace(/\s+set\s+with\s+.*$/i, "").trim();
+      const topNoun = topCore.split(/\s+/).slice(-2).join(" ").toLowerCase();
+      if (!baseQuery.toLowerCase().includes(topNoun)) {
+        const fabric = garmentAttrs.fabric && !new RegExp(`\\b${garmentAttrs.fabric}\\b`, "i").test(topCore) ? `${garmentAttrs.fabric} ` : "";
+        baseQuery = `${targetGender} ${fabric}${topCore}`;
+      }
+      prioritizedQuery = `${baseQuery} ${setSuffix}`;
+    }
 
     specs.push({
       category: "outfit",
@@ -8930,8 +9145,15 @@ MATERIAL: <material description, e.g. Art Silk, Gold-Plated Brass, Faux Leather,
           let candidateImage: string | undefined;
 
           const resRetailerHost = new URL(res.url).hostname.replace(/^www\./, "").split(".")[0].toLowerCase();
-          const titleTokens = res.title.toLowerCase().split(/\s+/).filter((t) => t.length > 3);
-          const matchedImg = validTavilyImages.find((img) => {
+          // AJIO titles are generic ("Black Trousers & Pants for Women by H&M Online"), so the
+          // product slug's words are matched too; AJIO image names carry the product code's first
+          // 9 digits ("-473Wx593H-443388340-black-MODEL.jpg" for /p/443388340011)
+          const titleTokens = `${res.title} ${productPathWords(canonicalUrl)}`.toLowerCase().split(/\s+/).filter((t) => t.length > 3);
+          const ajioCode = /ajio\.com\/.*\/p\/(\d{9})/i.exec(canonicalUrl)?.[1];
+          const codeImg = ajioCode
+            ? validTavilyImages.find((img) => !usedCandidateImages.has(img.url) && img.url.includes(`-${ajioCode}`))
+            : undefined;
+          const matchedImg = codeImg ?? validTavilyImages.find((img) => {
             if (usedCandidateImages.has(img.url)) return false;
             try {
               const imgHost = new URL(img.url).hostname.replace(/^www\./, "").toLowerCase();
@@ -9525,6 +9747,17 @@ Strictly adhere to:
     }
 
     const finalImageUrl = imageUrl || undefined;
+    // A card must show what the link opens: a product with no photo (AJIO blocks page reads,
+    // so its photo is sometimes unknown) is not shown, and the next candidate takes its place
+    if (!finalImageUrl) {
+      rejectCandidate({
+        reason: `No product photo available: ${finalTitle}`,
+        httpStatus: pageData.httpStatus,
+        priceVerification: priceVerified ? "verified" : "unverified",
+        categoryValidation: "passed",
+      });
+      return null;
+    }
     const productAudience = assessProductAudience(finalTitle, cand.url).audience;
 
     const urlType = determineUrlType(cand.url);
@@ -9576,7 +9809,8 @@ Strictly adhere to:
       subcategory: spec.itemTitle,
       recommendedItemTitle: spec.itemTitle,
       brand: finalBrand,
-      productName: finalTitle,
+      // Say what the link opens, not the store's category title
+      productName: readableStoreTitle(finalTitle, cand.url),
       retailer: finalRetailer,
       price: finalPrice,
       formattedPrice,

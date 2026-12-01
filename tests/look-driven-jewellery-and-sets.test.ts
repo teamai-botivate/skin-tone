@@ -125,6 +125,29 @@ assert.equal(check("Fine rose-gold bangle", "bracelet", "Zaveri Pearls Gold Tone
 assert.equal(check("Classic analog watch", "watch", "Titan Women Analog Watch", "https://www.myntra.com/watches/titan/x/34444444/buy"), true);
 console.log("✓ Passed");
 
+console.log("\n[8] Indo-western crop top + dhoti/palazzo + jacket is ONE co-ord set; only sets match it...");
+const teal = look("teal", {
+  outfit: "Teal Dhoti Set", outfitColor: "Teal",
+  pieces: [
+    { category: "Top", name: "Crop Top", detail: "Teal silk crop top with intricate gold embroidery." },
+    { category: "Bottom", name: "Dhoti Pants", detail: "Teal dhoti pants crafted from soft, breathable fabric." },
+    { category: "Layer", name: "Long Overlay", detail: "Sheer champagne gold long overlay with delicate sequins." },
+  ],
+});
+const tealSpecs = outfitSpecs(teal);
+assert.deepEqual(tealSpecs.map((s) => s.itemSubcategory), ["co_ord_set"], tealSpecs.map((s) => s.itemTitle).join(" | "));
+assert.match(tealSpecs[0].searchQuery, /teal .*crop top set with dhoti pants and jacket$/i, tealSpecs[0].searchQuery);
+const setCheck = (title: string) =>
+  checkProductConsistency(title, "Brand", "outfit", "https://www.myntra.com/co-ords/b/x/31111111/buy", undefined, "woman", "co_ord_set", "Teal", undefined, undefined, "Cocktail party", undefined, "women", tealSpecs[0].itemTitle).isConsistent;
+for (const t of ["Women Crop Top Dhoti Ethnic Jacket Set", "Thread Work Crop Top With Dhoti Pants & Shrug", "Teal 3 Piece Co-ord Set"]) assert.equal(setCheck(t), true, t);
+for (const t of ["Inddus Teal Blue Floral Embroidered Crop Top", "Teal Embroidered Lehenga Choli Set", "Teal Anarkali Kurta Set with Dupatta", "Teal Silk Saree with Blouse"]) assert.equal(setCheck(t), false, t);
+// The look's bottom is a dhoti: a palazzo, sharara or skirt set is a different outfit
+for (const t of ["Women Crop Top Palazzo Ethnic Jacket Set", "Teal Sharara And Crop Top Set", "Teal Crop Top & Drape Skirt Set"]) assert.equal(setCheck(t), false, t);
+// A western crop top with jeans and a denim jacket stays three separate items
+const western = outfitSpecs(look("west", { outfit: "White crop top with blue jeans and denim jacket", pieces: [{ category: "Top", name: "White crop top", detail: "" }, { category: "Bottom", name: "Blue jeans", detail: "" }, { category: "Layer", name: "Denim jacket", detail: "" }] }));
+assert.deepEqual(western.map((s) => s.itemSubcategory).sort(), ["crop_top", "jacket", "trousers"]);
+console.log("✓ Passed");
+
 console.log("\n======================================================================");
 console.log("ALL WHOLE-SET AND LOOK-DRIVEN JEWELLERY TESTS PASSED");
 console.log("======================================================================");

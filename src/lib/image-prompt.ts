@@ -40,11 +40,28 @@ export function buildMinimalPoseFallback(): string {
   return "Compose this as one natural, well-lit, coherent photograph appropriate to the occasion and outfit.";
 }
 
+/**
+ * How the person's BODY is decided. With a full-body photo it is the second reference image (the
+ * selfie alone made the model invent a generic slim model body under the user's face, so the
+ * face looked pasted on a stranger's body, often with a selfie-sized head). Without one, the body
+ * must follow what the selfie shows: age, skin tone, and the build visible in face, neck and shoulders.
+ */
+export function buildBodyReferenceInstruction(hasBodyPhoto: boolean): string {
+  return hasBodyPhoto
+    ? "TWO REFERENCE PHOTOS OF THE SAME PERSON: the FIRST image is their face (identity, facial features, skin tone); the SECOND image is their own full-body photo. " +
+        "Take their real body from the SECOND image: height and overall proportions, head-to-body ratio, shoulder width, bust, waist, hips, arm and leg length, body weight and build, posture, and the skin tone of their neck, arms and hands. " +
+        "The rendered body must be recognisably THIS person's body, at its real size and shape — never slimmer, taller, older, younger or more 'model-like'. " +
+        "Ignore the second photo's clothes, pose and background: only the new outfit, pose and setting described here are used."
+    : "BODY: only a face photo is available. Give the person a natural, believable body that clearly belongs to the face in the photo: the same age, the same skin tone on neck, arms and hands, and the build suggested by their face, jaw, neck and shoulders — do not default to a generic slim fashion-model body. " +
+        "Keep a realistic head-to-body proportion for their age (an adult is about seven to seven and a half head-heights tall); the head must not look enlarged or too small for the body.";
+}
+
 export function buildLookEditPrompt(
   look: LookRecommendation,
   profile: SkinTuneProfile,
   context: OccasionContext,
   addendum: StylingAddendum | null,
+  options: { hasBodyPhoto?: boolean } = {},
 ): string {
   const ctx = getStylingContext(profile);
   // Occasion-specific rendering rules follow the generated look itself (which the styling model
@@ -160,6 +177,7 @@ export function buildLookEditPrompt(
   const parts = [
     `This is a photo of a real specific person. The ONLY thing that must never change is WHO this person is: their face, facial structure, facial features, and skin tone must stay recognizably this exact same person. Everything else — hairstyle, expression, pose, body language, clothing, makeup, background — is yours to change as much as needed to produce the best possible result. Preserving identity is not the same as preserving the original photo; you are re-styling this person for a new shoot, not lightly editing their selfie.`,
     demographicInstruction,
+    buildBodyReferenceInstruction(Boolean(options.hasBodyPhoto)),
     "The face must be seamlessly and naturally part of the new photo — matching the new lighting, angle, and skin tone rendering of the rest of the scene. It must never look like a face cut out and pasted onto a different body or pose; the neck, jaw, hairline, and shoulders must blend continuously into the body below with consistent lighting and perspective, as if this is one single photograph taken in one moment, not a composite.",
     // Head-to-toe full-length framing mandate
     "COMPOSITION & FRAMING: Strictly compose this as a full-length, head-to-toe fashion editorial photograph. The entire subject must be completely visible from the crown of their head all the way down to their feet and footwear, grounded naturally in the environment. Do NOT crop at the waist, hips, thighs, or knees; the complete outfit, bottoms, and styled footwear must be fully visible in the image.",

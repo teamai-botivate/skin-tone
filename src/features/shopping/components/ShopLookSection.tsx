@@ -15,6 +15,8 @@ import {
   Key,
   AlertTriangle,
   CheckCircle2,
+  ImageOff,
+  Search,
 } from 'lucide-react';
 import { getProductRecommendations } from '../services/product-recommendations';
 import { useAuth } from '@/features/auth';
@@ -40,6 +42,44 @@ import { getGroupDisplayState, shouldShowEmptyState } from '@/lib/retailer-searc
 interface ShopLookSectionProps {
   look: LookRecommendation;
   profile: SkinTuneProfile;
+}
+
+/**
+ * The product's photo, so the shopper sees what the link opens. Some stores (AJIO) block
+ * automated page reads, so a photo is not always available: the card then says so plainly
+ * instead of leaving a blank gap.
+ */
+function ProductImage({ src, alt, retailer }: { src?: string; alt: string; retailer: string }) {
+  const [failed, setFailed] = useState(false);
+  if (src && !failed) {
+    return (
+      <div className="mb-4 overflow-hidden rounded-xl border border-border/40 bg-secondary/30">
+        <img
+          src={src}
+          alt={alt}
+          className="h-44 w-full object-cover object-top transition duration-300 group-hover:scale-105"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      </div>
+    );
+  }
+  return (
+    <div
+      className="mb-4 flex h-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/60 bg-secondary/20 px-4 text-center"
+      data-testid="product-image-unavailable"
+    >
+      <ImageOff size={22} className="text-muted-foreground" />
+      <p className="text-xs font-medium text-foreground">{retailer} did not share a photo</p>
+      <p className="text-[11px] text-muted-foreground">Open the link to see this product</p>
+    </div>
+  );
+}
+
+/** The generated look's own image (not a pending placeholder or a missing one). */
+function isShowableLookImage(url?: string): url is string {
+  return Boolean(url) && !/pending\.webp$/i.test(url as string);
 }
 
 export function ShopLookSection({ look, profile }: ShopLookSectionProps) {
@@ -215,20 +255,9 @@ export function ShopLookSection({ look, profile }: ShopLookSectionProps) {
         data-testid={`card-product-${product.id}`}
       >
         <div>
-          {/* Optional Real Product Image */}
-          {product.imageUrl && (
-            <div className="mb-4 overflow-hidden rounded-xl border border-border/40 bg-secondary/30">
-              <img
-                src={product.imageUrl}
-                alt={product.productName}
-                className="h-44 w-full object-cover object-top transition duration-300 group-hover:scale-105"
-                loading="lazy"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
-            </div>
-          )}
+          {/* The product's photo, or a clear note when the store did not share one */}
+          <ProductImage src={product.imageUrl} alt={product.productName} retailer={product.retailer} />
+
 
           {/* Badges: Retailer, Price Tier & Match Score */}
           <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -506,7 +535,11 @@ export function ShopLookSection({ look, profile }: ShopLookSectionProps) {
                 return (
                   <>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {group.products.length > 0 && group.products.map(renderProductCard)}
+                      {/* Products with a photo first (stable sort keeps the match order otherwise) */}
+                      {group.products.length > 0 &&
+                        [...group.products]
+                          .sort((a, b) => Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl)))
+                          .map(renderProductCard)}
                       {displayState === 'empty' && (
                         <div className="col-span-full rounded-2xl border border-dashed border-border/80 bg-secondary/20 p-6 text-center">
                           <p className="text-sm font-medium text-foreground">
@@ -525,13 +558,33 @@ export function ShopLookSection({ look, profile }: ShopLookSectionProps) {
                         className="rounded-2xl border border-dashed border-border/80 bg-secondary/20 p-4"
                         data-testid={`more-matching-options-${group.category}`}
                       >
-                        <p className="text-sm font-medium text-foreground">More matching options</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {displayState === 'links_only'
-                            ? `Browse store results for “${group.recommendedItemTitle}” on supported stores.`
-                            : 'Browse more store results for this piece.'}{' '}
-                          These are store searches, not individually verified products.
-                        </p>
+                        <div className="flex items-start gap-3">
+                          {/* What these searches look for: the piece in the generated look */}
+                          {isShowableLookImage(look.imageUrl) && (
+                            <img
+                              src={look.imageUrl}
+                              alt={`${group.recommendedItemTitle} in your look`}
+                              className="h-20 w-16 shrink-0 rounded-lg border border-border/40 object-cover object-top"
+                              loading="lazy"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-foreground">More matching options</p>
+                            <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1 text-[11px] font-semibold text-foreground">
+                              <Search size={11} className="text-primary" />
+                              Searching for: {group.recommendedItemTitle}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {displayState === 'links_only'
+                                ? 'Browse store results for this piece from your look on supported stores.'
+                                : 'Browse more store results for this piece from your look.'}{' '}
+                              These are store searches, not individually verified products.
+                            </p>
+                          </div>
+                        </div>
                         <div className="mt-3 flex flex-wrap gap-2">
                           {links.map((link) => (
                             <a

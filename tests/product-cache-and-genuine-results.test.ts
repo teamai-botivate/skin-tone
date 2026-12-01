@@ -64,7 +64,7 @@ assert.equal(
   baseKey,
   "Reordering an order-insensitive color list must not bust the cache",
 );
-assert.ok(baseKey.startsWith("v11:"), "Cache key must carry the bumped cache version");
+assert.ok(baseKey.startsWith("v12:"), "Cache key must carry the bumped cache version");
 console.log("✓ Test 1 Passed");
 
 // -----------------------------------------------------------------------------
@@ -143,6 +143,7 @@ async function main() {
   type StubPage = { name: string; brand: string; price: number; availability?: string };
 
   let searchResults: StubResult[] = [];
+  let searchImages: Array<{ url: string }> = [];
   let productPages: Record<string, StubPage> = {};
   let tavilyCalls = 0;
   let pageCalls = 0;
@@ -152,7 +153,7 @@ async function main() {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.startsWith("https://api.tavily.com/")) {
       tavilyCalls++;
-      return new Response(JSON.stringify({ results: searchResults, images: [] }), {
+      return new Response(JSON.stringify({ results: searchResults, images: searchImages }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -164,6 +165,7 @@ async function main() {
       "@type": "Product",
       name: page.name,
       brand: { name: page.brand },
+      image: ["https://assets.myntassets.com/product.jpg"],
       offers: { price: String(page.price), priceCurrency: "INR", availability: page.availability ?? "https://schema.org/InStock" },
     };
     const html = `<html><head><script type="application/ld+json">${JSON.stringify(jsonLd)}</script></head><body></body></html>`;
@@ -241,6 +243,8 @@ async function main() {
     console.log("\n[Test 8] Missing prices are never filled with benchmark prices...");
     const noPriceUrl = "https://www.ajio.com/fabindia-women-pink-embroidered-juttis/p/466999888_pink";
     searchResults = [{ url: noPriceUrl, title: "Fabindia Women Pink Embroidered Juttis", content: "Handcrafted mojaris" }];
+    // The search index has its photo (AJIO image names carry the product code), so it can be shown
+    searchImages = [{ url: "https://assets.ajio.com/medias/sys_master/root/x/-473Wx593H-466999888-pink-MODEL.jpg" }];
     productPages = {};
     // Page blocked by bot protection: product stays, but price must be unknown, not fabricated
     const blockedFetch = globalThis.fetch;

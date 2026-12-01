@@ -30,6 +30,12 @@ function decodeDataUrl(dataUrl: string): { mime: string; buffer: Buffer } {
   return { mime, buffer: Buffer.from(base64.replace(/\s+/g, ""), "base64") };
 }
 
+/** A usable full-body reference photo (base64 image data URL or http(s) URL), else undefined. */
+export function usableBodyPhoto(url: string | undefined | null): string | undefined {
+  const t = (url || "").trim();
+  return /^data:image\/[a-z+.-]+;base64,./i.test(t) || /^https?:\/\//i.test(t) ? t : undefined;
+}
+
 /** Resolves photo buffer whether given as a data URL or an HTTP/HTTPS URL. */
 async function resolvePhotoBuffer(photoUrl: string): Promise<{ mime: string; buffer: Buffer }> {
   const trimmed = photoUrl.trim();
@@ -218,6 +224,7 @@ async function editViaResponsesApi(
   openai: ReturnType<typeof getOpenAIClient>,
   prompt: string,
   photoUrl: string,
+  bodyPhotoUrl: string | undefined,
   requestOptions?: OpenAIRequestOptions,
 ): Promise<string> {
   const response = await openai.responses.create({
@@ -228,6 +235,8 @@ async function editViaResponsesApi(
         content: [
           { type: "input_text", text: prompt },
           { type: "input_image", image_url: photoUrl, detail: "original" },
+          // The person's own full-body photo (second reference image, see buildBodyReferenceInstruction)
+          ...(bodyPhotoUrl ? [{ type: "input_image" as const, image_url: bodyPhotoUrl, detail: "high" as const }] : []),
         ],
       },
     ],
@@ -274,14 +283,20 @@ async function editViaImagesEdit(
   openai: ReturnType<typeof getOpenAIClient>,
   prompt: string,
   photoUrl: string,
+  bodyPhotoUrl: string | undefined,
   requestOptions?: OpenAIRequestOptions,
 ): Promise<string> {
-  const { mime, buffer } = await resolvePhotoBuffer(photoUrl);
-  const ext = mime.split("/")[1] ?? "jpg";
-  const file = await toFile(buffer, `photo.${ext}`, { type: mime });
+  const toImageFile = async (url: string, name: string) => {
+    const { mime, buffer } = await resolvePhotoBuffer(url);
+    const ext = mime.split("/")[1] ?? "jpg";
+    return toFile(buffer, `${name}.${ext}`, { type: mime });
+  };
+  const file = await toImageFile(photoUrl, "photo");
+  // gpt-image models take several input images: face first, then the full-body photo
+  const bodyFile = bodyPhotoUrl ? await toImageFile(bodyPhotoUrl, "body").catch(() => null) : null;
   const result = await openai.images.edit({
     model: IMAGE_MODEL,
-    image: file,
+    image: bodyFile ? [file, bodyFile] : file,
     prompt,
     size: "1024x1536",
     quality: IMAGE_QUALITY,
@@ -326,8 +341,10 @@ export async function buildLookImagePrompt({
   const stylingAddendum = photoUrl
     ? await writeStylingAddendum(getOpenAIClient(), look, profile, context, photoUrl, siblingVibes ?? [], requestOptions)
     : null;
+  // The full-body photo is only used alongside the face photo (it is the second reference image)
+  const hasBodyPhoto = Boolean(photoUrl && usableBodyPhoto(profile.bodyPhotoUrl));
   return {
-    prompt: buildLookEditPrompt(look, profile, context, stylingAddendum),
+    prompt: buildLookEditPrompt(look, profile, context, stylingAddendum, { hasBodyPhoto }),
     hasStylingAddendum: !photoUrl || stylingAddendum !== null,
   };
 }
@@ -339,6 +356,7 @@ export async function generateLookImage(input: GenerateLookImageInput): Promise<
     lookId: input.look.id,
     prompt,
     photoUrl: input.photoUrl,
+    bodyPhotoUrl: usableBodyPhoto(input.profile.bodyPhotoUrl),
     requestOptions: input.requestOptions,
   });
 }
@@ -362,11 +380,14 @@ export async function renderLookImage({
   lookId,
   prompt,
   photoUrl,
+  bodyPhotoUrl,
   requestOptions,
 }: {
   lookId: string;
   prompt: string;
   photoUrl?: string;
+  /** The person's own full-body photo, sent with the face photo so the body is theirs, not invented. */
+  bodyPhotoUrl?: string;
   requestOptions?: OpenAIRequestOptions;
 }): Promise<string> {
   const openai = getOpenAIClient();
@@ -374,7 +395,7 @@ export async function renderLookImage({
 
   if (photoUrl) {
     try {
-      imageUrl = await editViaResponsesApi(openai, prompt, photoUrl, requestOptions);
+      imageUrl = await editViaResponsesApi(openai, prompt, photoUrl, bodyPhotoUrl, requestOptions);
     } catch (responsesApiErr) {
       // Out of time: the fallback would only be cut short too.
       if (requestOptions?.signal?.aborted) throw responsesApiErr;
@@ -388,7 +409,7 @@ export async function renderLookImage({
         "Responses API image edit failed, falling back to images.edit",
       );
       try {
-        imageUrl = await editViaImagesEdit(openai, prompt, photoUrl, requestOptions);
+        imageUrl = await editViaImagesEdit(openai, prompt, photoUrl, bodyPhotoUrl, requestOptions);
       } catch (fallbackErr) {
         if (typeof fallbackErr === "object" && fallbackErr !== null) {
           primaryRenderErrors.set(fallbackErr, responsesApiErr);

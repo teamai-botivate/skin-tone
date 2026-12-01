@@ -11,6 +11,7 @@ import {
   getPrimaryRenderError,
   isModerationBlocked,
   renderLookImage,
+  usableBodyPhoto,
   type LookImagePrompt,
 } from "./server-image-generation";
 import { sendPushToUser } from "./push-notifications";
@@ -754,7 +755,7 @@ export async function runGenerationJob(
             }
             if (prepared.hasStylingAddendum) prompts.set(look.id, Promise.resolve(prepared));
             else prompts.delete(look.id);
-            return await renderLookImage({ lookId: look.id, prompt: prepared.prompt, photoUrl, requestOptions: { signal } });
+            return await renderLookImage({ lookId: look.id, prompt: prepared.prompt, photoUrl, bodyPhotoUrl: usableBodyPhoto(profile.bodyPhotoUrl), requestOptions: { signal } });
           });
           // Stored only while this runner still owns the job, so a runner
           // that lost it can't write into a job someone else now holds.

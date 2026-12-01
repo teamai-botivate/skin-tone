@@ -71,27 +71,17 @@ const indoWesternLook: LookRecommendation = {
 };
 
 const specs = decomposeOutfitGarments(indoWesternLook, dummyProfile, "women", "Rose", ctx as any);
-assert.equal(specs.length, 3, "Should detect exactly 3 garment specs (top, layer, bottom)");
+// Crop top + palazzo + shrug is an indo-western co-ord sold as ONE set: one requirement, one link
+assert.equal(specs.length, 1, `Should plan one co-ord set, got: ${specs.map((s) => s.itemTitle).join(" | ")}`);
 
-const cropTopSpec = specs.find((s) => s.itemSubcategory === "crop_top");
-assert.ok(cropTopSpec, "Should classify Embroidered Crop Top with subcat 'crop_top'");
-assert.ok(
-  cropTopSpec.searchQuery.toLowerCase().includes("crop top"),
-  `Search query should preserve 'crop top', got: '${cropTopSpec.searchQuery}'`,
-);
-assert.ok(
-  !cropTopSpec.searchQuery.toLowerCase().includes("women rose top myntra"),
-  "Search query should NOT collapse into generic 'top'",
-);
+const setSpec = specs[0];
+assert.equal(setSpec.itemSubcategory, "co_ord_set", "Planned as an indo-western co-ord set");
+const setQuery = setSpec.searchQuery.toLowerCase();
+assert.ok(setQuery.includes("crop top"), `Search query should preserve 'crop top', got: '${setSpec.searchQuery}'`);
+assert.ok(/set with palazzo and shrug/.test(setQuery), `Search query names the whole set, got: '${setSpec.searchQuery}'`);
+assert.ok(!setQuery.includes("women rose top myntra"), "Search query should NOT collapse into generic 'top'");
 
-const shrugSpec = specs.find((s) => s.itemSubcategory === "shrug");
-assert.ok(shrugSpec, "Should classify Sheer Net Shrug with subcat 'shrug'");
-assert.ok(
-  shrugSpec.searchQuery.toLowerCase().includes("shrug") || shrugSpec.searchQuery.toLowerCase().includes("cape"),
-  `Search query should preserve 'shrug' or 'cape', got: '${shrugSpec.searchQuery}'`,
-);
-
-console.log("✓ Test 1 Passed: Crop top and net shrug cleanly decomposed and queried.");
+console.log("✓ Test 1 Passed: Crop top, palazzo and net shrug planned as one co-ord set.");
 
 // --- Test 2: Reject Generic Western Top for Embroidered Crop Top ---
 console.log("\n[Test 2] checkProductConsistency for Crop Top vs Generic Top...");

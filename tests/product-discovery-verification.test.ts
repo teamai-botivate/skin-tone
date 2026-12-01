@@ -263,13 +263,10 @@ async function main() {
   assert.equal(amazonProduct?.price, 1299);
   assert.equal(amazonProduct?.productName, "PALMONAS 18k Gold Plated Simple Stud Earrings for Women", "Title from the Amazon page itself");
   assert.equal(byUrl.get(GIVA_STUD)?.price, 999, "GIVA verified after one rate-limit retry");
-  const ajio = byUrl.get(AJIO_STUD);
-  assert.ok(ajio, "Cited, bot-blocked AJIO product is kept");
-  assert.equal(ajio!.productVerified, false, "...but never labelled verified");
-  assert.equal(ajio!.priceVerified, false);
-  assert.equal(ajio!.isVerified, false);
-  assert.equal(ajio!.price, undefined, "No model-written price is shown");
-  assert.equal(ajio!.productName, "Accessorize London Gold-Toned Circular Studs", "Title from the search index citation");
+  // A cited, bot-blocked AJIO product has no known photo, so its card could not show what the
+  // link opens: it is not shown (the reason is logged), and never presented as verified
+  assert.ok(!byUrl.has(AJIO_STUD), "Bot-blocked AJIO product without a photo is not shown");
+  assert.match(rejectionLogs.find((r) => r.url === AJIO_STUD)?.reason ?? "", /no product photo/i);
   for (const url of [NYKAA_FASHION_STUD, MYNTRA_LISTING, MYNTRA_HEELS_AS_JEWELLERY, DEAD_MYNTRA_STUD]) {
     assert.ok(!byUrl.has(url), `Not shown: ${url}`);
   }
@@ -431,10 +428,7 @@ async function main() {
   assert.equal(shown.get(MYNTRA_JUTTI)?.price, 487);
   assert.equal(shown.get(AMAZON_JUTTI)?.isVerified, true, "Amazon jutti verified");
   assert.equal(shown.get(AMAZON_JUTTI)?.price, 699);
-  const ajioJutti = shown.get(AJIO_JUTTI);
-  assert.ok(ajioJutti, "Cited, bot-blocked AJIO jutti shown");
-  assert.equal(ajioJutti!.isVerified, false, "...as unverified");
-  assert.equal(ajioJutti!.price, undefined, "...with no invented price");
+  assert.ok(!shown.has(AJIO_JUTTI), "Bot-blocked AJIO jutti without a photo is not shown");
   assert.ok(!shown.has(MYNTRA_HEEL_SUBSTITUTE), "Heels are never shown for a jutti recommendation");
   assert.ok(!shown.has(MYNTRA_FLATS_LISTING), "Listing page never shown as a product");
   assert.equal(rejectionLogs.find((r) => r.url === MYNTRA_HEEL_SUBSTITUTE)?.categoryValidation, "failed");

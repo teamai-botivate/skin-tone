@@ -451,7 +451,12 @@ async function pipelineTest() {
       const results = /shirt/i.test(q)
         ? [verified, blocked, rateLimited, unavailable, unisex, womens, kids, wrongCat, listing].map((r) => ({ url: r.url, title: `${r.title} | Store`, content: "" }))
         : [];
-      return new Response(JSON.stringify({ results, images: [] }), { status: 200 });
+      // The search index's product photos for the store-blocked pages (a card must show a photo)
+      const photoHost: Record<string, string> = { [blocked.url]: "assets.ajio.com", [rateLimited.url]: "img.tatacliq.com", [unavailable.url]: "m.media-amazon.com" };
+      const images = /shirt/i.test(q)
+        ? [blocked, rateLimited, unavailable].map((r) => ({ url: `https://${photoHost[r.url]}/p/${r.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg` }))
+        : [];
+      return new Response(JSON.stringify({ results, images }), { status: 200 });
     }
     if (url.endsWith("/responses")) {
       return new Response(JSON.stringify({ id: "r", object: "response", status: "completed", model: "gpt-4o-mini", output: [{ id: "m", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: JSON.stringify({ products: [] }), annotations: [] }] }], usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } }), { status: 200, headers: { "Content-Type": "application/json" } });
