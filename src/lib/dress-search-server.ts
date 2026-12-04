@@ -11,6 +11,8 @@ import {
 } from "./providers/search";
 import { getOpenAIClient, RECOMMENDATION_MODEL } from "./openai-client";
 import { logger } from "./logger";
+import { getSkinTonePalette } from "./skin-tone-palette-ai";
+import { colourTheoryPalette, type SkinTonePalette } from "./skin-tone-palette";
 
 /**
  * Major shopping sites to fan out per-site searches across, so results
@@ -133,9 +135,10 @@ type QueryTask = { site: string; colour: string; style: string };
 
 /**
  * Builds the set of per-site, per-colour/style search tasks for one page of
- * results. Cycles through SHOPPING_SITES and the user's own colorsLove/
- * style lists (falling back to a single empty-string entry if the user
- * didn't provide any, so the query still forms without that clause) so
+ * results. Cycles through SHOPPING_SITES, the colours that suit the person's
+ * skin tone (their skin-tone palette) and their style list (falling back to
+ * a single empty-string entry when a list is empty, so the query still forms
+ * without that clause) so
  * that across a page of results, both the SITE and the COLOUR/STYLE
  * genuinely vary instead of every task asking the same single-colour,
  * single-site question. `page` offsets which slice of the colour/style
@@ -146,8 +149,9 @@ function buildQueryPlan(
   profile: SkinTuneProfile,
   page: number,
   taskCount: number,
+  paletteColours: string[],
 ): QueryTask[] {
-  const colours = profile.colorsLove.length ? profile.colorsLove : [""];
+  const colours = paletteColours.length ? paletteColours : [""];
   const styles = profile.style.length ? profile.style : [""];
   const tasks: QueryTask[] = [];
   for (let i = 0; i < taskCount; i++) {
@@ -553,6 +557,13 @@ async function runDressSearch(
 ): Promise<{ dresses: DressResult[]; shopLinks: ShopLink[] }> {
   const provider = getSearchProvider();
   const page = Math.floor(offset / limit);
+  // Dresses are searched in the colours that suit this person's skin tone
+  let palette: SkinTonePalette;
+  try {
+    palette = await getSkinTonePalette(getOpenAIClient(), profile, { timeout: 20_000 });
+  } catch {
+    palette = colourTheoryPalette(profile.appearance);
+  }
 
   // One task per site (see SHOPPING_SITES), each also varying colour and
   // style across the user's own lists — see buildQueryPlan's doc comment
@@ -575,7 +586,7 @@ async function runDressSearch(
   // assuming something else is wrong; the model call itself is the cost,
   // not this route's own logic.
   const taskCount = provider.name === "openai-web-search" ? 3 : SHOPPING_SITES.length;
-  const tasks = buildQueryPlan(profile, page, taskCount);
+  const tasks = buildQueryPlan(profile, page, taskCount, palette.bestColours.map((c) => c.name));
   const perTaskLimit = Math.max(2, Math.ceil((limit * 2) / tasks.length));
 
   const taskResults = await Promise.allSettled(

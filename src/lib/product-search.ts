@@ -4645,6 +4645,16 @@ export function decomposeOutfitGarments(
       : resolveHumanColor(sareeGarment.rawTitle, dominantHumanColor)
     : undefined;
 
+  // The look's own palette (hex colours the stylist chose for this person's skin tone) as
+  // searchable colour names, main colour first
+  const lookPaletteColours = [
+    ...new Set(
+      (look.palette || [])
+        .map((hex) => resolveHumanColor(hex))
+        .filter((name) => name && name !== "Classic" && !!extractColorFromText(name)),
+    ),
+  ];
+
   // Convert each detected garment into a fully realized RequirementSpec
   for (const g of finalGarments) {
     const rawClean =
@@ -4661,19 +4671,20 @@ export function decomposeOutfitGarments(
     }
     if (isEthnicBottom) {
       // The bottom's own colour (its name or detail) wins; otherwise it matches the look — a
-      // champagne crop top's "Dhoti Pants" were searched as off-white. Off-White is only the
-      // last resort when the look has no usable colour either.
+      // champagne crop top's "Dhoti Pants" were searched as off-white. With no usable look
+      // colour either, it takes a colour from the look's own palette (chosen for the person's
+      // skin tone); never a fixed colour.
       const ownColour =
         extractBaseColorFromText(rawClean) ||
         extractBaseColorFromText(g.attrText) ||
         extractBaseColorFromText(pieces.find((p) => (p?.name || "").trim() === g.rawTitle.trim())?.detail);
       const lookColour = dominantHumanColor && !GARMENT_NOUN_PATTERN.test(dominantHumanColor) && extractColorFromText(dominantHumanColor) ? dominantHumanColor : "";
-      color = ownColour || lookColour || "Off-White";
+      color = ownColour || lookColour || lookPaletteColours[1] || lookPaletteColours[0] || "";
     }
 
     // For inner tops/shirts under a coordinated outfit/vest set/suit:
-    // If candidate color is an unrequested contrasting shade that doesn't match loved colors or the look's palette,
-    // harmonize it with an elegant neutral (Cream/White) or the look's dominant color.
+    // If candidate color is an unrequested contrasting shade that is not in the look's palette
+    // (chosen for the person's skin tone), it takes the look's own palette colour instead.
     const isSareeBlouse = g.subcat === "inner_top" && !!sareeColor && BLOUSE_NOUN_RE.test(`${g.rawTitle} ${g.attrText || ""}`);
     if (isSareeBlouse) {
       // Only a colour that names the blouse itself counts — not "silver embroidery" on it
@@ -4681,18 +4692,14 @@ export function decomposeOutfitGarments(
       const saysContrast = /\bcontrast(?:ing)?\b/i.test(`${g.rawTitle} ${g.attrText || ""}`);
       color = ownBlouseColor && (saysContrast || !/\bmatching\b/i.test(g.rawTitle)) ? ownBlouseColor : sareeColor;
     } else if ((g.subcat === "shirt" || g.subcat === "inner_top") && color) {
-      const lovedList = (profile.colorsLove || []).map((c) => c.toLowerCase());
-      const paletteList = (look.palette || []).map((c) => c.toLowerCase());
       const lowerColor = color.toLowerCase();
-      const isLoved = lovedList.some((l) => lowerColor.includes(l) || l.includes(lowerColor));
-      const isPalette = paletteList.some((p) => lowerColor.includes(p) || p.includes(lowerColor));
+      const isPalette = lookPaletteColours.some((p) => !isOutfitColorMismatch(color!, p));
       const isOutfitMentioned = outfitText.toLowerCase().includes(lowerColor);
-      const isNeutral = /\b(white|off-white|cream|ivory|ecru|beige|classic|neutral)\b/i.test(lowerColor);
       const isSameAsDominant = lowerColor.includes(dominantHumanColor.toLowerCase()) || dominantHumanColor.toLowerCase().includes(lowerColor);
 
-      if (!isLoved && !isPalette && !isOutfitMentioned && !isNeutral && !isSameAsDominant) {
-        const isWarmLook = /\b(yellow|butter|gold|mustard|orange|peach|rose|pink|cream|ivory)\b/i.test(dominantHumanColor);
-        color = isWarmLook ? "Cream" : "White";
+      if (!isPalette && !isOutfitMentioned && !isSameAsDominant) {
+        // The look's second palette colour is its coordinating colour; its main colour otherwise
+        color = lookPaletteColours[1] || lookPaletteColours[0] || dominantHumanColor;
       }
     }
 
@@ -4852,6 +4859,36 @@ export function decomposeOutfitGarments(
  * Dynamically detects and formulates the footwear requirement spec from
  * the look's footwear specification, pieces, and demographic occasion context.
  */
+const FOOTWEAR_NEUTRAL_OR_METAL =
+  /\b(gold(en)?|silver|metallic|bronze|copper|antique|champagne|black|white|off[\s-]?white|tan|brown|cognac|camel|beige|nude|cream|ivory|grey|gray|taupe|navy|charcoal)\b/i;
+
+/** The footwear colour that goes with this kind of footwear when the look names none. */
+const FOOTWEAR_DEFAULT_COLOUR: Record<string, string> = {
+  mojaris: "Gold",
+  heels: "Nude",
+  flats: "Nude",
+  formal_shoes: "Brown",
+  loafers: "Tan",
+  boots: "Tan",
+  sandals: "Tan",
+  sneakers: "White",
+};
+
+/**
+ * Footwear is styled in a neutral or metallic that complements the outfit, never in the
+ * outfit's own main colour (no rust juttis under a rust lehenga). A footwear colour the look
+ * names is kept when it is a neutral/metallic or differs from the outfit colour.
+ */
+export function resolveFootwearColour(footText: string, outfitColour: string, subcat: string): string {
+  const fallback = FOOTWEAR_DEFAULT_COLOUR[subcat] || "Tan";
+  const stated = extractColorFromText(footText);
+  if (!stated) return fallback;
+  if (FOOTWEAR_NEUTRAL_OR_METAL.test(stated)) return stated;
+  const outfitNamed = extractColorFromText(outfitColour);
+  if (outfitNamed && !isOutfitColorMismatch(stated, outfitNamed)) return fallback;
+  return stated;
+}
+
 export function detectFootwearSpec(
   look: LookRecommendation,
   profile: SkinTuneProfile,
@@ -4950,7 +4987,7 @@ export function detectFootwearSpec(
     label = "Handcrafted Ethnic Mojaris / Juttis";
   }
 
-  const footColor = resolveHumanColor(allFootContext || rawFootText, dominantHumanColor);
+  const footColor = resolveFootwearColour(allFootContext || rawFootText, dominantHumanColor, subcat);
 
   let title = rawFootText;
   if (!title || title.length < 4 || title.toLowerCase() === "shoes" || title.toLowerCase() === "footwear") {
@@ -4959,6 +4996,11 @@ export function detectFootwearSpec(
     else if (persona === "man") title = `Men's ${footColor} ${label}`;
     else title = `${footColor} ${label}`;
   } else {
+    // The look named the outfit's own colour for the shoes: show the complementary colour instead
+    const statedFoot = extractColorFromText(title);
+    if (statedFoot && statedFoot.toLowerCase() !== footColor.toLowerCase()) {
+      title = title.replace(new RegExp(`\\b${statedFoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"), footColor);
+    }
     if (ctx.isBoy && !/\bboys?\b/i.test(title)) title = `Boys ${title}`;
     else if (ctx.isGirl && !/\bgirls?\b/i.test(title)) title = `Girls ${title}`;
   }
@@ -8757,9 +8799,6 @@ async function searchAlternativesForRequirement(
     ? `CRITICAL BUDGET CONSTRAINT: User's budget is strictly under ₹${budgetLimit}. All alternatives must stay within ₹${budgetLimit} where possible. Never exceed ₹${budgetLimit} without marking.`
     : `Provide diverse price levels: budget (Under ₹1,500), mid-range (₹1,500-₹3,500), and premium (₹3,500+).`;
 
-  const colorsLoveStr = Array.isArray(profile.colorsLove) ? profile.colorsLove.join(", ") : "None";
-  const colorsAvoidList = Array.isArray(profile.colorsAvoid) ? profile.colorsAvoid : [];
-  const colorsAvoidStr = colorsAvoidList.join(", ");
 
   const isKidDemographic =
     spec.targetGender === "boys" ||
@@ -8782,8 +8821,7 @@ STYLING REQUIREMENT:
 - Requirement Detail: "${spec.stylingRequirement}"
 - Occasion: ${profile.occasion || "Special Event"}
 - Persona: ${(profile.pronouns || "Unspecified")} (${profile.ageGroup || "Adult"})
-- Preferred Colors: ${colorsLoveStr}
-- Colors to AVOID: [${colorsAvoidStr}] (NEVER RECOMMEND THESE COLORS)
+- Colour: ${spec.dominantColor || "as described in the requirement"} (the look's colour, chosen for this person's skin tone; find products in this colour)
 ${spec.shadeHint ? `- Shade Requirement: ${spec.shadeHint}` : ""}
 ${spec.materialHint ? `- Material Guidance: ${spec.materialHint}` : ""}
 
@@ -9614,16 +9652,6 @@ Strictly adhere to:
         priceVerification: "not_checked",
         categoryValidation: "failed",
         categoryValidationDetail: consistency.reason,
-      });
-      return null;
-    }
-
-    // Avoided colors check
-    if (violatesAvoidedColors(cand.productTitle, cand.shade, colorsAvoidList)) {
-      rejectCandidate({
-        reason: `Uses an avoided colour: ${cand.productTitle}`,
-        priceVerification: "not_checked",
-        categoryValidation: "passed",
       });
       return null;
     }

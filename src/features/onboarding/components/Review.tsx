@@ -40,8 +40,8 @@ export function Review({
       target: 'custom-style',
     },
     {
-      label: 'Colours & moment',
-      value: `Loves ${profile.colorsLove.join(', ')}${profile.colorsAvoid.length ? ` · avoids ${profile.colorsAvoid.join(', ')}` : ''} · ${profile.occasion}`,
+      label: 'Occasion',
+      value: profile.occasion || 'Not specified',
       target: 'colors-occasion',
     },
     {

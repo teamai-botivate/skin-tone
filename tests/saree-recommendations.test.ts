@@ -52,6 +52,17 @@ const scenarios = {
 // --- Mock OpenAI client: generation calls return `gens`, review calls return `reviews`, in order
 type Msg = { role: string; content: string };
 type Call = { messages: Msg[]; response_format: { json_schema: { name: string; schema: any } } };
+// The skin-tone palette call the generator makes first; not counted in `calls`.
+const TEST_PALETTE = {
+  bestColours: [
+    { name: "Emerald Green", hex: "#2E8B57" }, { name: "Mustard", hex: "#D4A017" }, { name: "Teal", hex: "#008080" },
+    { name: "Maroon", hex: "#800000" }, { name: "Rust", hex: "#B7410E" },
+  ],
+  neutrals: [{ name: "Cream", hex: "#F5F0E1" }],
+  avoidColours: ["Neon Green"],
+  summary: "Warm, rich colours suit a warm medium skin tone.",
+};
+
 function mockClient(gens: unknown[], reviews: unknown[]) {
   const calls: Call[] = [];
   let g = 0;
@@ -60,6 +71,9 @@ function mockClient(gens: unknown[], reviews: unknown[]) {
     chat: {
       completions: {
         create: async (params: Call) => {
+          if (params.response_format.json_schema.name === "skintune_colour_palette") {
+            return { choices: [{ message: { content: JSON.stringify(TEST_PALETTE) } }] };
+          }
           calls.push(params);
           const isReview = params.response_format.json_schema.name === "skintune_look_review";
           return { choices: [{ message: { content: JSON.stringify(isReview ? reviews[r++] : gens[g++]) } }] };

@@ -197,6 +197,17 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       return chat(recommendationsPayload);
     }
     if (name === "skintune_look_review") return chat(passingReview);
+    if (name === "skintune_colour_palette") {
+      return chat({
+        bestColours: [
+          { name: "Emerald Green", hex: "#2E8B57" }, { name: "Mustard", hex: "#D4A017" }, { name: "Teal", hex: "#008080" },
+          { name: "Maroon", hex: "#800000" }, { name: "Rust", hex: "#B7410E" },
+        ],
+        neutrals: [{ name: "Cream", hex: "#F5F0E1" }],
+        avoidColours: ["Neon Green"],
+        summary: "Warm, rich colours suit a warm medium skin tone.",
+      });
+    }
     if (name === "styling_addendum") {
       mock.addendumCalls.push({ lookId: lookIdFromPrompt(JSON.stringify(body.messages)), at: Date.now() - mock.t0 });
       return chat(addendum);

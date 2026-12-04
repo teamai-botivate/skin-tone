@@ -26,8 +26,6 @@ import {
   styleOptionsForProfile,
   applyAudienceSelection,
   repairStoredAudience,
-  colorLoveOptions,
-  colorAvoidOptions,
   occasionOptions,
   impressionOptions,
   budgetOptions,
@@ -724,12 +722,10 @@ export function LetStyleApp() {
         profile={profile}
         update={update}
         step={9}
-        eyebrow="09 / colours, occasion & budget"
-        title="Colour, comfort, occasion, and your budget."
-        body="Everything you need for this look, in one go."
+        eyebrow="09 / occasion & budget"
+        title="Your occasion and your budget."
+        body="We pick the colours that suit your skin tone for you."
         fields={[
-          { kind: 'multi', field: 'colorsLove', label: 'Which colors do you reach for?', options: colorLoveOptions, max: 5, allowOther: true, otherPlaceholder: 'Type custom color (e.g. Emerald teal, powder blue)...' },
-          { kind: 'multi', field: 'colorsAvoid', label: 'Anything you tend to avoid?', options: colorAvoidOptions, required: false, allowOther: true, otherPlaceholder: 'Type custom color to avoid (e.g. Mustard, neon yellow)...' },
           { kind: 'single', field: 'occasion', label: 'Where are you getting dressed for?', options: occasionOptions, allowOther: true, otherPlaceholder: 'Type custom occasion (e.g. Concert, art opening, graduation)...' },
           { kind: 'single', field: 'budget', label: 'What feels comfortable for your budget?', options: budgetOptions, allowOther: true, otherPlaceholder: 'Type custom budget or range...' },
         ]}

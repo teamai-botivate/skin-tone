@@ -7,6 +7,7 @@ import { getOpenAIClient } from "@/lib/openai-client";
 import { attachStyleIntent, createFallbackStyleBrief, generateLookRecommendations } from "@/lib/recommendation-prompt";
 import { generateFallbackLooks } from "@/features/recommendations/services/recommendation-engine";
 import { logger } from "@/lib/logger";
+import { getSkinTonePalette } from "@/lib/skin-tone-palette-ai";
 
 import { executePaidOperation, CREDIT_COSTS } from "@/lib/credits";
 
@@ -32,7 +33,9 @@ export async function POST(req: Request) {
         }));
       } catch (err) {
         logger.warn({ err }, "Direct AI recommendations call failed; falling back to curated dynamic looks");
-        const fallback = generateFallbackLooks(data.profile);
+        // Fallback garments still take their colours from this person's skin tone
+        const palette = await getSkinTonePalette(getOpenAIClient(), data.profile, { timeout: 20_000 });
+        const fallback = generateFallbackLooks(data.profile, palette);
         const brief = createFallbackStyleBrief(data.profile);
         recommendations = attachStyleIntent(fallback, brief).map((look) => ({
           ...look,

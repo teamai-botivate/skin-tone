@@ -3,6 +3,7 @@ import { logger } from "../src/lib/logger";
 import { searchProductsForLook, parseWebSearchProductsJson } from "../src/lib/product-search";
 import { generateFallbackLooks } from "../src/features/recommendations/services/recommendation-engine";
 import type { LookRecommendation, SkinTuneProfile } from "../src/lib/skintune-schemas";
+import { colourTheoryPalette } from "../src/lib/skin-tone-palette";
 logger.level = "fatal";
 
 console.log("======================================================================");
@@ -45,7 +46,10 @@ const profile = {
   budget: "₹3K–₹7K",
   customStyleNotes: "",
 } as SkinTuneProfile;
-const baseLook = generateFallbackLooks(profile)[0] as LookRecommendation;
+// Colours come from the skin-tone palette; this palette makes the look's main colour Pink.
+const pinkPalette = colourTheoryPalette(profile.appearance);
+pinkPalette.bestColours = [{ name: "Pink", hex: "#E75480" }, ...pinkPalette.bestColours];
+const baseLook = generateFallbackLooks(profile, pinkPalette)[0] as LookRecommendation;
 const lookWithId = (id: string) => ({ ...JSON.parse(JSON.stringify(baseLook)), id }) as LookRecommendation;
 
 // --- Retailer product pages (what verifyProductPage fetches) -------------------------------

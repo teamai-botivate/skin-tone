@@ -12,6 +12,8 @@
 
 import type { LookRecommendation, SkinTuneProfile } from '@/types';
 import { getStylingContext } from '@/lib/styling-context';
+import { colourTheoryPalette, type SkinTonePalette } from '@/lib/skin-tone-palette';
+import { MAIN_COLOUR_TOKEN, recolourLookFromPalette } from './fallback-colours';
 
 export const mockLooks: LookRecommendation[] = [
   {
@@ -167,12 +169,20 @@ export const mockLooks: LookRecommendation[] = [
 ];
 
 /**
- * Produce 5 complete-look recommendations for the given profile.
-/**
- * Generates dynamically customized complete-look recommendations matching the user's
- * occasion, preferred colors, style world, demographic, and skin undertone when the API is unavailable.
+ * Complete-look recommendations for when the AI stylist is unavailable, matching the user's
+ * occasion, style world and demographic. Every garment colour comes from the person's
+ * skin-tone palette (the AI's palette when the server has one, otherwise colour theory for
+ * their skin tone and undertone): the templates' own colours are never shown.
  */
-export function generateFallbackLooks(profile: SkinTuneProfile): LookRecommendation[] {
+export function generateFallbackLooks(
+  profile: SkinTuneProfile,
+  palette: SkinTonePalette = colourTheoryPalette(profile.appearance),
+): LookRecommendation[] {
+  return buildFallbackTemplates(profile).map((look, i) => recolourLookFromPalette(look, i, palette));
+}
+
+/** The fallback garment designs; colours are placeholders that generateFallbackLooks replaces. */
+function buildFallbackTemplates(profile: SkinTuneProfile): LookRecommendation[] {
   const occ = (profile.occasion || '').toLowerCase();
   const styles = (profile.style || []).map((s) => s.toLowerCase());
   const allContext = `${occ} ${styles.join(' ')} ${(profile.impression || []).join(' ')}`.toLowerCase();
@@ -202,9 +212,9 @@ export function generateFallbackLooks(profile: SkinTuneProfile): LookRecommendat
   const isMan = ctx.isMan;
   const isWoman = ctx.isWoman;
 
-  const lovedColors = Array.isArray(profile.colorsLove) && profile.colorsLove.length > 0 ? profile.colorsLove : ['Pink'];
-  const primaryColor = lovedColors[0] || 'Pink';
-  const undertone = profile.appearance?.undertone || 'Warm';
+  // Each look's main colour is filled in from the person's skin-tone palette
+  const primaryColor = MAIN_COLOUR_TOKEN;
+  const undertone = profile.appearance?.undertone || 'natural';
 
   const isFestive =
     !isVacation &&
@@ -1166,7 +1176,7 @@ export function generateFallbackLooks(profile: SkinTuneProfile): LookRecommendat
         hairstyle: 'Low textured bun adorned with traditional gajra.',
         makeup: 'Hydrating satin foundation, sharp winged eyeliner, and warm berry matte lipstick.',
         footwear: 'Mirror-work and zari padded festive mojaris.',
-        accessories: `Handcrafted raw silk potli clutch in ${primaryColor} with golden tassels.`,
+        accessories: `Handcrafted raw silk potli clutch in antique gold with golden tassels.`,
         confidence: 93,
         applicableCategories: ['outfit', 'jewellery', 'footwear', 'accessories', 'makeup'],
         reasoning: [
@@ -1195,7 +1205,7 @@ export function generateFallbackLooks(profile: SkinTuneProfile): LookRecommendat
         hairstyle: 'Sleek high half-up pony with cascading soft waves.',
         makeup: 'Luminous skin tint, gold metallic liquid eyeshadow, and glossy rosewood lip.',
         footwear: 'Embellished metallic block-heel kolhapuris.',
-        accessories: `Sleek embroidered envelope clutch in ${primaryColor}.`,
+        accessories: `Sleek embroidered envelope clutch in antique gold.`,
         confidence: 91,
         applicableCategories: ['outfit', 'jewellery', 'footwear', 'accessories', 'makeup'],
         reasoning: [

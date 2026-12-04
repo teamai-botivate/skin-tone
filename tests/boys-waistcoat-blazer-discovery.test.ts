@@ -302,7 +302,7 @@ assert.ok(shirtSpec, "Must have an inner shirt spec");
 // Dynamic harmonization must convert it to Cream or White (coordinating neutral)
 assert.notEqual(shirtSpec.dominantColor?.toLowerCase(), "blue", "Inner shirt must NOT be Blue for a Butter Yellow look");
 assert.ok(
-  /cream|white|ivory|butter|yellow/i.test(shirtSpec.dominantColor || ""),
+  /cream|white|ivory|butter|yellow|beige|almond/i.test(shirtSpec.dominantColor || ""),
   `Inner shirt color must harmonize with the look (got: ${shirtSpec.dominantColor})`
 );
 assert.ok(

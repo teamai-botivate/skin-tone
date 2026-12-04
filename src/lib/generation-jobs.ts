@@ -6,6 +6,7 @@ import { logger } from "./logger";
 import { getOpenAIClient } from "./openai-client";
 import { attachStyleIntent, createFallbackStyleBrief, generateLookRecommendations } from "./recommendation-prompt";
 import { generateFallbackLooks } from "@/features/recommendations/services/recommendation-engine";
+import { getSkinTonePalette } from "./skin-tone-palette-ai";
 import {
   buildLookImagePrompt,
   getPrimaryRenderError,
@@ -675,7 +676,9 @@ export async function runGenerationJob(
         const isStubTest = process.env.OPENAI_API_KEY?.startsWith("sk-test-stub");
         if (!isStubTest) {
           logger.warn({ err: lastErr, jobId }, "Background recommendations live AI calls failed; falling back to dynamic curated looks");
-          const fallback = generateFallbackLooks(profile);
+          // Fallback garments still take their colours from this person's skin tone
+          const palette = await getSkinTonePalette(getOpenAIClient(), profile, { timeout: 20_000 });
+          const fallback = generateFallbackLooks(profile, palette);
           const fallbackBrief = createFallbackStyleBrief(profile);
           looks = attachStyleIntent(fallback, fallbackBrief).map((look) => ({
             ...look,

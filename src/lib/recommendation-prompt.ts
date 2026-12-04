@@ -9,6 +9,8 @@ import {
 import { RECOMMENDATION_MODEL, type OpenAIRequestOptions } from "@/lib/openai-client";
 import { logger } from "@/lib/logger";
 import { getStylingContext } from "@/lib/styling-context";
+import { colourTheoryPalette, describePaletteForPrompt, type SkinTonePalette } from "@/lib/skin-tone-palette";
+import { getSkinTonePalette } from "@/lib/skin-tone-palette-ai";
 
 // Prompt construction and generation for /api/recommendations. Kept outside the route file so
 // it can be unit-tested (Next.js route modules may only export HTTP handlers).
@@ -25,7 +27,7 @@ STEP 1 — INTERPRET THE REQUEST (fill "styleBrief" before writing any look):
 - Other selected options (occasion, impression) may be outdated leftovers from an earlier session. Use them where they are consistent with the request; where they conflict, the user's own request wins. Record each conflict and how you resolved it in "resolvedConflicts".
 - Decide the effective occasion and the theme/aesthetic from everything the user provided. Never assume an occasion or theme the user did not express.
 - Decide the style direction (traditional, western, fusion, mixed, or other) from the user's actual intent — the selected style worlds and the request first — and the genuine cultural context of the effective occasion. A selected traditional / ethnic / festive style world makes the direction traditional, whatever the occasion: interpret the occasion through it (e.g. light, breathable everyday ethnic wear for a relaxed occasion) instead of switching to western wear. A selected fusion / Indo-Western style world makes the direction fusion. When traditional or fusion is selected together with western style worlds, the direction is mixed or fusion so that each selected world is genuinely represented across the looks. Do not default to any tradition the user's intent does not support, and do not exclude one the user asked for, selected, or that the occasion genuinely calls for. Explain the choice in "styleDirectionReasoning".
-- List in "mustInclude" and "mustAvoid" ONLY requirements and exclusions the user actually expressed (in their request, selected style worlds, colours, restrictions, or non-conflicting selections) — e.g. a stated theme, selected style world, fabric, comfort need, garment, colour, or exclusion. Never list your own styling ideas or specific garment choices there; those belong in the looks, where they can vary.
+- List in "mustInclude" and "mustAvoid" ONLY requirements and exclusions the user actually expressed (in their request, selected style worlds, restrictions, or non-conflicting selections) — e.g. a stated theme, selected style world, fabric, comfort need, garment, colour, or exclusion. Never list your own styling ideas or specific garment choices there; those belong in the looks, where they can vary.
 
 - Set "sareeAesthetic" ONLY from what the user asked for: "traditional" when they want a traditional saree or authentic regional weave, "contemporary" when they want a modern / latest / new fashion / pre-draped / innovative saree (any mention of "latest saree", "latest sarees", "new fashion saree", "trendy saree", "designer saree", or modern variations MUST map to "contemporary"), "traditional_with_modern_touch" when they want a traditional saree updated with modern elements, and "not_requested" when the request is not about sarees. If they ask for a saree without saying which, choose from their style worlds, impression and occasion and explain it in "styleDirectionReasoning".
 
@@ -89,7 +91,7 @@ AUDIENCE & DEMOGRAPHIC INTEGRITY (always applies):
       * Vacation / Resort / Beach / Holiday: Lightweight sun-ready breathable silhouettes (linen, gauze, chambray):
         - For Girls: breezy cotton sundresses, floral rompers, tiered frocks. Accessories: soft cotton or canvas cute tote / crossbody pouches, straw sun hats, cute sunglasses, floral clips. Footwear: comfortable walking sandals, slides, breathable canvas shoes.
         - For Boys: linen resort shirts, tropical short-sleeve button-downs with drawstring shorts, easy coordinated resort sets. Accessories: sun bucket hats, UV sunglasses, canvas caps. Footwear: breathable water-resistant sandals, slide floaters, canvas sneakers.
-      * Mini Gentleman / Special Event / Party / Dressy (Boys): Propose tailored waistcoats, waistcoat sets, smart dress shirts (crisp white, cream, or pastel tones harmonizing with the palette), bowties or dressy little details, tailored trousers or chinos, and smart loafers or derby shoes. Layered pieces must be authentic tailored waistcoats or blazers; NEVER winter puffer jackets, outdoor bomber jackets, or casual hoodies.
+      * Mini Gentleman / Special Event / Party / Dressy (Boys): Propose tailored waistcoats, waistcoat sets, smart dress shirts (in a light neutral or soft shade from the child's skin-tone palette), bowties or dressy little details, tailored trousers or chinos, and smart loafers or derby shoes. Layered pieces must be authentic tailored waistcoats or blazers; NEVER winter puffer jackets, outdoor bomber jackets, or casual hoodies.
     - Style Direction Adaptation: Dynamically adapt silhouettes, cuts, layering, colors, and piece composition based on the candidate's selected style direction (Minimal, Streetwear, Bohemian, Classic, Preppy, etc.) and custom notes (e.g. "breathable fabrics", "no glitter", "pastel tones").
   * Boys: boys' kidswear only — STRICTLY NEVER adult men's garments or women's/girls' garments (no adult shirts/blazers, adult formal tailoring, skirts, dresses, cholis, lehengas, heels, or girls' hair accessories). When a look features a blazer, waistcoat, or formal layer, NEVER recommend or suggest winter puffer jackets, quilted jackets, hooded varsity bombers, or casual sportswear.
   * Girls: girls' kidswear only — STRICTLY NEVER adult women's garments or men's/boys' garments (no adult cocktail/bodycon dresses, adult deep necklines, adult formal suits, adult heels, or boys' garments).
@@ -106,19 +108,25 @@ AUDIENCE & DEMOGRAPHIC INTEGRITY (always applies):
     - Men's jewellery stays minimal and masculine (watch, kada/bracelet, signet ring, brooch); NEVER women's jewellery (no temple necklaces, dangling pendants, chokers, jhumkas, earrings, maang tikkas, anklets).
     - When fusion / Indo-Western style direction is requested: propose cutting-edge masculine Indo-Western cuts (asymmetric high-low kurtas with diagonal plackets, tuxedo bandhgalas with satin shawl lapels, open-front achkans over cowl-draped kurtas, short crossover angrakha jackets; bottoms MUST be tailored modern cigarette trousers or stretch chinos, NEVER loose traditional salwars or pyjamas; footwear: leather monk straps or dress loafers).
   * Women: complete head-to-toe curation; when jewellery is included, specify both ear and wrist jewellery that harmonise with the outfit's formality (minimal and sleek for formal looks).
-    - When fusion / Indo-Western style direction is requested: propose cutting-edge contemporary silhouettes (pre-draped ready-to-wear sarees paired with structured cropped blazers or corsets and belts, cape-style bustier tops with high-waist dhoti pants or tiered shararas and sheer floor-length capes, belted saree jumpsuits, peplum short kurtis with cowl/tulip pants, or rich brocade skirts with crisp white poplin shirts). Style with a modern designer aesthetic, structured tailoring, and sleek modern accessories.
+    - When fusion / Indo-Western style direction is requested: propose cutting-edge contemporary silhouettes (pre-draped ready-to-wear sarees paired with structured cropped blazers or corsets and belts, cape-style bustier tops with high-waist dhoti pants or tiered shararas and sheer floor-length capes, belted saree jumpsuits, peplum short kurtis with cowl/tulip pants, or rich brocade skirts with crisp poplin shirts). Style with a modern designer aesthetic, structured tailoring, and sleek modern accessories.
     - When occasion is Cocktail, Mocktail, Soirée, or Evening Party (or when party styling is requested): propose latest high-fashion evening party outfits: liquid metallic or tissue pre-draped cocktail sarees with sculpted boned bustiers, fluid satin cowl slip gowns or column dresses with high slits, sculpted corset midi dresses, tailored feminine tuxedo suits in velvet or crepe with satin lapels, or chic Indo-Western party cape sets. Footwear: sleek stiletto heels or elegant metallic strappy sandals; Jewellery: statement modern earrings (ear cuffs, architectural drops) and delicate bracelets; Hair & Makeup: sleek high-fashion hairstyles (Hollywood waves, sleek bun, slicked ponytail) and luminous night-out glam.
 
 FIELD RULES:
 - 'outfit' contains ONLY the clothing garments (never footwear or bags), and must name EVERY clothing garment listed in pieces (e.g. both the top AND the bottom of a two-piece) — it drives the photo render.
 - 'footwear' and 'accessories' (bags, belts, scarves, hats) belong in their own fields.
 - INTERNAL CONSISTENCY: title, note, outfit, outfitColor and pieces must all describe the SAME outfit. Never name a garment in the title, note or pieces that is not in 'outfit'.
-- Respect loved colours prominently and never use a colour the user avoids.
-- All pieces in a look MUST strictly harmonize with the look's designated palette and outfitColor. For monochromatic or coordinated sets (e.g. Butter Yellow Vest Ensemble), inner shirts and separates must be tonal (matching palette shade) or crisp elegant neutrals (white, cream, ivory); NEVER introduce random unrequested contrasting colours (such as blue denim or bright blue shirts) that clash with the look.
+COLOUR RULES — COLOURS COME FROM THIS PERSON'S SKIN TONE:
+- The user prompt gives "COLOURS THAT SUIT THIS PERSON", worked out from their skin tone, undertone and contrast. Every garment colour must come from it: each look's main colour (outfitColor) is one of the best garment colours, and second colours, bottoms, inner layers and separates use another best colour or one of the listed neutrals.
+- Never dress the person in a colour listed as not suiting them.
+- Spread the best colours across the 5 looks: use a different main colour for each look wherever the palette allows, so the person sees the range of colours that suit them.
+- Only when the user's own styling request names a garment colour, use that colour, in the shade that suits their skin tone best.
+- Every look's "note" or "reasoning" includes one short point on why its colour suits this person's skin tone and undertone, in positive words.
+- All pieces in a look must harmonise with its outfitColor. For monochromatic or coordinated sets, inner shirts and separates are tonal (a shade of the main colour) or one of the person's neutrals; never introduce a contrasting colour from outside their palette (such as blue denim or a bright blue shirt) that clashes with the look.
+- Footwear is never in the outfit's main colour or a shade of it (no rust juttis under a rust lehenga, no maroon loafers with a maroon kurta). Choose a neutral or metallic that complements the outfit and suits the occasion (gold, antique gold, silver, tan, nude, beige, brown, black or white) and name that colour in 'footwear' and in the footwear piece. Bags and clutches follow the same rule.
 - applicableCategories: women ["outfit", "makeup", "jewellery", "footwear", "accessories"]; men ["outfit", "footwear", "accessories", "jewellery"]; children ["outfit", "footwear", "accessories"].
 - The 5 "vibe" values must be 5 DIFFERENT single words; "personaEnergy" is 1-2 vivid sentences on how this person moves and feels in this specific look (a photo step uses these, so make them genuinely different).
 - reasoning: 3-5 short, concrete, supportive bullet points explaining why THIS look suits THIS person and their request. Never use words like "flaws", "hide your body", "make you fairer", "dull", "unsuitable body", or "imperfections".
-- confidence: integer 0-100 for how well the look matches the profile and request. palette: 3 hex colours.
+- confidence: integer 0-100 for how well the look matches the profile and request. palette: the look's 3 main colours as hex, taken from the person's skin-tone palette (main colour first).
 - pieces: 3-6 {category, name, detail} objects. Clothing uses "Top", "Bottom", "Layer", or "Outfit" (one-piece garments); then "Footwear", "Jewellery", "Accessories".
 - Output must be valid JSON matching the schema exactly, with look ids "look-01".."look-05".`;
 
@@ -137,7 +145,7 @@ export function selectedStyleWorlds(style: string[] | undefined): string[] {
  * chosen in this session as intentional preferences, and the remaining selected options as
  * possibly-stale context. No occasion- or keyword-triggered garment directives are injected.
  */
-export function buildUserPrompt(profile: SkinTuneProfile): string {
+export function buildUserPrompt(profile: SkinTuneProfile, palette?: SkinTonePalette): string {
   const ctx = getStylingContext(profile);
   const audienceLabel = ctx.isBoy
     ? "Boy (child)"
@@ -170,9 +178,10 @@ SELECTED OPTIONS (may be left over from an earlier session; use where consistent
 - Occasion: ${profile.occasion || "not specified"}
 - Desired impression: ${list(profile.impression, "not specified")}
 
+COLOURS THAT SUIT THIS PERSON (worked out from their skin tone ${profile.appearance.skinTone || "unspecified"}, ${profile.appearance.undertone || "unspecified"} undertone, contrast ${profile.appearance.contrast || "unspecified"}; every garment colour comes from here):
+${describePaletteForPrompt(palette ?? colourTheoryPalette(profile.appearance))}
+
 PREFERENCES & LIMITS:
-- Colours loved: ${list(profile.colorsLove, "no strong favourites stated")}
-- Colours to avoid: ${list(profile.colorsAvoid, "none stated")}
 - Restrictions: ${list(profile.restrictions, "none stated")}
 - Budget: ${profile.budget || "not specified"}
 
@@ -278,7 +287,7 @@ const RESPONSE_JSON_SCHEMA = {
 
 export const REVIEW_SYSTEM_PROMPT = `You are LetStyle's styling quality reviewer. You receive a user's profile (including their own free-text styling request), the style brief a stylist derived from it, and 5 proposed looks. Audit each look against an explicit checklist — be literal and evidence-based, not a matter of taste.
 
-1. Build the checklist ONCE in "requirements": every explicit requirement or exclusion in the user's own request (split compound requests into separate items, e.g. "full sleeves", "ankle length", "no slits"), plus brief mustInclude/mustAvoid items ONLY if they are grounded in something the user actually provided (request, selected style worlds, colours, restrictions, non-conflicting selections) — skip items that are merely the stylist's own garment or styling ideas — plus the effective occasion and the style direction. The style worlds chosen in this session ARE requirements: a selected traditional / ethnic style needs authentic traditional garments and a selected fusion / Indo-Western style needs a visible fusion of Indian and western elements (across the looks the brief's direction assigns them to), unless the user's own request explicitly rules that style out. The user's own words outrank the brief; other selected options (occasion, impression) that conflict with the user's request are NOT requirements. Do not invent requirements (no colour-matching or comfort preferences the user did not state).
+1. Build the checklist ONCE in "requirements": every explicit requirement or exclusion in the user's own request (split compound requests into separate items, e.g. "full sleeves", "ankle length", "no slits"), plus brief mustInclude/mustAvoid items ONLY if they are grounded in something the user actually provided (request, selected style worlds, restrictions, non-conflicting selections) — skip items that are merely the stylist's own garment or styling ideas — plus the effective occasion and the style direction. The style worlds chosen in this session ARE requirements: a selected traditional / ethnic style needs authentic traditional garments and a selected fusion / Indo-Western style needs a visible fusion of Indian and western elements (across the looks the brief's direction assigns them to), unless the user's own request explicitly rules that style out. The user's own words outrank the brief; other selected options (occasion, impression) that conflict with the user's request are NOT requirements. Do not invent requirements (no comfort preferences the user did not state); colour is checked separately in step 7.
    When the brief's sareeAesthetic is not "not_requested", add one requirement for it: "traditional" = an authentic traditional saree or regional weave, traditionally worn (no western or fusion outfit); "contemporary" = a modern saree construction or innovative drape (pre-draped, ruffle, pant-style, dhoti-style, belted, cape, jacket or cowl); "traditional_with_modern_touch" = an authentic traditional saree or weave AND a visible contemporary element (modern blouse, jacket or cape, belt, or updated drape). A saree look that names a weave but no drape, or calls a drape a weave, does not satisfy it. When the user asks for "latest saree", "latest sarees", "new fashion saree", or trendy variations, verify that the looks feature contemporary saree constructions, modern drapes, or modern blouse/layer styling.
    When styling women for Indo-Western fusion, cocktail, mocktail, or parties, ensure the looks reflect the latest contemporary fashion (modern cuts, chic silhouettes, sleek partywear or fusion tailoring) appropriate to that occasion.
    When styling men, check menswear styling cohesion and aesthetic fidelity: ensure footwear and accessories match the outfit formality (no running shoes with formal suits; no women's jewellery, potli bags or clutches; no belts over kurtas or ethnic tunics); and ensure the aesthetic and occasion the user actually asked for are genuinely reflected in the garments and footwear, with each look having one coherent formality level.
@@ -287,6 +296,7 @@ export const REVIEW_SYSTEM_PROMPT = `You are LetStyle's styling quality reviewer
 4. titleGarmentsInOutfit: every garment named in the title or note also appears in the 'outfit' field.
 5. outfitNamesAllClothingPieces: the 'outfit' field names every clothing piece (Top/Bottom/Layer/Outfit categories) listed in pieces.
 6. batchVariety (once, for all 5 looks): variedBeyondColour = true only if the looks differ in more than colour — e.g. silhouette, garment type, fabric or weave, construction, drape, or blouse/top design. Five near-identical garments in different colours (or for men, repeating identical shirt-and-chinos variations across the looks) is false; quote the deciding differences (or their absence) in "evidence".
+7. coloursSuitSkinTone: every garment colour in the look (outfitColor and the colours named in outfit and pieces) comes from the person's "COLOURS THAT SUIT THIS PERSON" (a best colour, a neutral, or a close shade of one), and none is a colour listed as not suiting them. A colour the user's own request explicitly names counts as suitable. Metallic embellishment (gold or silver zari, embroidery, sequins) is not a garment colour. Footwear in the outfit's main colour (or a shade of it) is NOT suitable: footwear must be a complementary neutral or metallic.
 Output JSON matching the schema.`;
 
 const ReviewSchema = z.object({
@@ -298,6 +308,8 @@ const ReviewSchema = z.object({
       audienceAppropriate: z.boolean(),
       titleGarmentsInOutfit: z.boolean(),
       outfitNamesAllClothingPieces: z.boolean(),
+      // Required from the model (strict schema); optional so older outputs still parse
+      coloursSuitSkinTone: z.object({ suitable: z.boolean(), evidence: z.string() }).optional(),
     }),
   ),
   // Required from the model (strict schema); optional here so older outputs still parse.
@@ -330,8 +342,14 @@ const REVIEW_JSON_SCHEMA = {
           audienceAppropriate: { type: "boolean" },
           titleGarmentsInOutfit: { type: "boolean" },
           outfitNamesAllClothingPieces: { type: "boolean" },
+          coloursSuitSkinTone: {
+            type: "object",
+            properties: { suitable: { type: "boolean" }, evidence: { type: "string" } },
+            required: ["suitable", "evidence"],
+            additionalProperties: false,
+          },
         },
-        required: ["lookId", "requirementChecks", "audienceAppropriate", "titleGarmentsInOutfit", "outfitNamesAllClothingPieces"],
+        required: ["lookId", "requirementChecks", "audienceAppropriate", "titleGarmentsInOutfit", "outfitNamesAllClothingPieces", "coloursSuitSkinTone"],
         additionalProperties: false,
       },
     },
@@ -404,8 +422,9 @@ export function createFallbackStyleBrief(profile: SkinTuneProfile): StyleBrief {
     styleDirection: direction,
     styleDirectionReasoning: "Derived from user selected style direction",
     sareeAesthetic: isSaree ? "contemporary" : "not_requested",
-    mustInclude: profile.colorsLove || [],
-    mustAvoid: profile.colorsAvoid || [],
+    // Colours come from the person's skin-tone palette, not from stated colour preferences
+    mustInclude: [],
+    mustAvoid: [],
     resolvedConflicts: [],
   };
 }
@@ -415,6 +434,8 @@ export type GeneratedLook = Omit<LookRecommendation, "imageUrl">;
 export interface GenerationResult {
   looks: GeneratedLook[];
   styleBrief: StyleBrief;
+  /** The colours chosen for this person's skin tone, which the looks were built from. */
+  palette: SkinTonePalette;
   /** Issues the reviewer still reported for the returned looks (empty when all checks passed). */
   remainingIssues: string[];
   attempts: number;
@@ -440,6 +461,7 @@ export async function reviewLooks(
   styleBrief: StyleBrief,
   looks: GeneratedLook[],
   requestOptions?: OpenAIRequestOptions,
+  palette?: SkinTonePalette,
 ): Promise<string[]> {
   const completion = await openai.chat.completions.create({
     model: RECOMMENDATION_MODEL,
@@ -447,7 +469,7 @@ export async function reviewLooks(
       { role: "system", content: REVIEW_SYSTEM_PROMPT },
       {
         role: "user",
-        content: `${buildUserPrompt(profile)}\n\nSTYLE BRIEF:\n${JSON.stringify(styleBrief)}\n\nPROPOSED LOOKS:\n${JSON.stringify(summarizeLooksForReview(looks))}`,
+        content: `${buildUserPrompt(profile, palette)}\n\nSTYLE BRIEF:\n${JSON.stringify(styleBrief)}\n\nPROPOSED LOOKS:\n${JSON.stringify(summarizeLooksForReview(looks))}`,
       },
     ],
     response_format: {
@@ -466,6 +488,9 @@ export async function reviewLooks(
     if (!r.audienceAppropriate) issues.push(`${r.lookId}: contains garments unsuitable for the stated audience, gender or age group`);
     if (!r.titleGarmentsInOutfit) issues.push(`${r.lookId}: title/note names a garment missing from the outfit field`);
     if (!r.outfitNamesAllClothingPieces) issues.push(`${r.lookId}: outfit field does not name every clothing piece`);
+    if (r.coloursSuitSkinTone && !r.coloursSuitSkinTone.suitable) {
+      issues.push(`${r.lookId}: uses a colour outside the person's skin-tone palette (${r.coloursSuitSkinTone.evidence})`);
+    }
     return issues;
   });
   if (batchVariety && !batchVariety.variedBeyondColour) {
@@ -485,9 +510,11 @@ export async function generateLookRecommendations(
   /** Forwarded to every provider call (the background job runner passes a deadline signal). */
   requestOptions?: OpenAIRequestOptions,
 ): Promise<GenerationResult> {
+  // First the colours that suit this person's skin tone; every look is built from them
+  const palette = await getSkinTonePalette(openai, profile, requestOptions);
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     { role: "system", content: SYSTEM_PROMPT },
-    { role: "user", content: buildUserPrompt(profile) },
+    { role: "user", content: buildUserPrompt(profile, palette) },
   ];
 
   const requestLooks = async () => {
@@ -507,7 +534,7 @@ export async function generateLookRecommendations(
 
   const safeReview = async (brief: StyleBrief, looks: GeneratedLook[]) => {
     try {
-      return await reviewLooks(openai, profile, brief, looks, requestOptions);
+      return await reviewLooks(openai, profile, brief, looks, requestOptions, palette);
     } catch (err) {
       logger.warn({ err }, "Look review failed; accepting the generated looks unreviewed");
       return [];
@@ -517,7 +544,7 @@ export async function generateLookRecommendations(
   const first = await requestLooks();
   const firstIssues = await safeReview(first.styleBrief, first.looks);
   if (firstIssues.length === 0) {
-    return { looks: first.looks, styleBrief: first.styleBrief, remainingIssues: [], attempts: 1 };
+    return { looks: first.looks, styleBrief: first.styleBrief, palette, remainingIssues: [], attempts: 1 };
   }
 
   logger.warn({ issues: firstIssues }, "Reviewer found looks that do not follow the user's request; requesting a correction");
@@ -534,10 +561,10 @@ export async function generateLookRecommendations(
     const secondIssues = await safeReview(second.styleBrief, second.looks);
     if (secondIssues.length) logger.warn({ issues: secondIssues }, "Corrected looks still have reviewer issues");
     return secondIssues.length <= firstIssues.length
-      ? { looks: second.looks, styleBrief: second.styleBrief, remainingIssues: secondIssues, attempts: 2 }
-      : { looks: first.looks, styleBrief: first.styleBrief, remainingIssues: firstIssues, attempts: 2 };
+      ? { looks: second.looks, styleBrief: second.styleBrief, palette, remainingIssues: secondIssues, attempts: 2 }
+      : { looks: first.looks, styleBrief: first.styleBrief, palette, remainingIssues: firstIssues, attempts: 2 };
   } catch (err) {
     logger.warn({ err }, "Correction request failed; using the first generation");
-    return { looks: first.looks, styleBrief: first.styleBrief, remainingIssues: firstIssues, attempts: 2 };
+    return { looks: first.looks, styleBrief: first.styleBrief, palette, remainingIssues: firstIssues, attempts: 2 };
   }
 }
