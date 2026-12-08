@@ -56,7 +56,7 @@ const STYLING_ADDENDUM_JSON_SCHEMA = {
     headAndCameraAngle: { type: "string", description: "Full-length camera height and angle capturing the complete figure from head to shoes grounded on the floor." },
     bodyLanguage: { type: "string", description: "How the full body, shoulders, hands, and feet in styled footwear are positioned — natural full-body standing or seated posture." },
     hairstyleRendering: { type: "string", description: "How the new hairstyle should actually look on this person's real head/face shape, hair length, and texture as seen in the photo — must describe a hairstyle that is visibly different from what appears in the input photo, matching the look's requested hairstyle." },
-    fitNotes: { type: "string", description: "1-2 sentences on how the outfit should fit this person's actual visible proportions/build/shoulder width from the photo." },
+    fitNotes: { type: "string", description: "1-2 sentences on how the outfit should fit this person's actual proportions/build/shoulder width, taken from their full-body photo when one is given." },
     environmentAndSetting: { type: "string", description: "A specific background/setting/lighting that genuinely fits this occasion and this look's mood — reasoned freshly for this request, not a stock choice." },
     flatteringDirection: { type: "string", description: "1-2 sentences of concrete, non-generic direction on what will make THIS specific person look genuinely great in THIS specific look and occasion — based on what you can actually see in their photo (their features, coloring, the outfit's cut and color), not a generic 'confident and radiant' line reused across requests." },
   },
@@ -126,6 +126,7 @@ async function writeStylingAddendum(
   photoUrl: string,
   siblingVibes: string[],
   requestOptions?: OpenAIRequestOptions,
+  bodyPhotoUrl?: string,
 ): Promise<StylingAddendum | null> {
   try {
     const ctx = getStylingContext(profile);
@@ -145,7 +146,7 @@ async function writeStylingAddendum(
         {
           role: "system",
           content:
-            "You are a fashion photographer and social-media stylist directing a full-body photo shoot — capturing the person in a full-length, head-to-toe shot showing the complete outfit down to the footwear and feet, while keeping the photo looking like a genuine, spontaneously captured moment, never a stiff studio ID photo and never a face that looks pasted onto a different pose. The framing must show the complete body head-to-toe so that the entire outfit, footwear, and jewellery are all visible in the frame. You are shown a real person's actual photo and a complete-look recommendation for them. Your job is to genuinely study THIS person's face — their natural resting expression, face shape, features, coloring, and the vibe they already give off in the photo — and decide, like a photographer directing a real shoot, EVERY creative choice for this shot from scratch: facial expression, full-length head/camera angle, body language, hairstyle rendering, background/setting/lighting, and what will genuinely make this specific person look their best in this specific look and occasion. Nothing here should be a generic, reusable default — reason about this actual face, this actual outfit, and this actual occasion together, and commit to specific, concrete choices ('a bright open laugh with eyes crinkled, golden-hour light from camera-left' is useful, 'a confident expression, nice lighting' is not). The environment/setting must genuinely suit the occasion (e.g. a wedding calls for a different setting than a casual coffee run) — decide this fresh each time, don't default to the same generic backdrop. The ONLY thing that must stay the same as the input photo is who this person is (face/identity) — hairstyle, expression, pose, and setting are all expected and encouraged to change as much as suits the look; changing hair does not break identity. If you're told what expressions/vibes other looks in this same shoot already used, you MUST pick something genuinely different from all of them — repeating a similar expression, pose, or setting across looks is a failure. The person's stated pronouns are given only as context for natural tone, not as a lookup into a fixed set of phrases — write your own specific reasoning for this specific person. Never comment on attractiveness, body flaws, or anything that could read as a judgment — this is purely practical photography/styling direction. Output must be valid JSON matching the given schema exactly.",
+            "You are a fashion photographer and social-media stylist directing a full-body photo shoot — capturing the person in a full-length, head-to-toe shot showing the complete outfit down to the footwear and feet, while keeping the photo looking like a genuine, spontaneously captured moment, never a stiff studio ID photo and never a face that looks pasted onto a different pose. The framing must show the complete body head-to-toe so that the entire outfit, footwear, and jewellery are all visible in the frame. You are shown a real person's actual photo and a complete-look recommendation for them. Your job is to genuinely study THIS person's face — their natural resting expression, face shape, features, coloring, and the vibe they already give off in the photo — and decide, like a photographer directing a real shoot, EVERY creative choice for this shot from scratch: facial expression, full-length head/camera angle, body language, hairstyle rendering, background/setting/lighting, and what will genuinely make this specific person look their best in this specific look and occasion. Nothing here should be a generic, reusable default — reason about this actual face, this actual outfit, and this actual occasion together, and commit to specific, concrete choices ('a bright open laugh with eyes crinkled, golden-hour light from camera-left' is useful, 'a confident expression, nice lighting' is not). The environment/setting must genuinely suit the occasion (e.g. a wedding calls for a different setting than a casual coffee run) — decide this fresh each time, don't default to the same generic backdrop. The ONLY thing that must stay the same as the input photo is who this person is (face/identity, and when their full-body photo is also given, their real body size, shape and proportions) — hairstyle, expression, pose, and setting are all expected and encouraged to change as much as suits the look, while poses always stay natural and believable for this person; changing hair does not break identity. If you're told what expressions/vibes other looks in this same shoot already used, you MUST pick something genuinely different from all of them — repeating a similar expression, pose, or setting across looks is a failure. The person's stated pronouns are given only as context for natural tone, not as a lookup into a fixed set of phrases — write your own specific reasoning for this specific person. Never comment on attractiveness, body flaws, or anything that could read as a judgment — this is purely practical photography/styling direction. Output must be valid JSON matching the given schema exactly.",
         },
         {
           role: "user",
@@ -155,6 +156,16 @@ async function writeStylingAddendum(
               text: `Subject Demographic: ${demographicLabel} (Age group: ${ctx.ageGroup || (ctx.isKids ? "child" : "adult")}). Look to render on this person: "${look.title}" — ${look.note} Outfit "${look.outfit}" (${look.outfitColor}), footwear "${look.footwear}", jewellery "${look.jewellery}", hairstyle "${look.hairstyle}", makeup "${look.makeup}", accessories "${look.accessories}". Why this look was chosen: ${look.reasoning.join(" ")}${look.vibe ? ` This look's intended vibe: "${look.vibe}".` : ""}${look.personaEnergy ? ` Photographer's energy brief for this look: ${look.personaEnergy}` : ""} Occasion: ${context.occasion || "everyday"}.${formatStyleIntent(look) ? ` ${formatStyleIntent(look)}` : ""}${context.details ? ` Additional context: ${context.details}` : ""} Person's stated pronouns: ${profile.pronouns || "not specified"}, build: ${profile.bodyBuild || "not specified"}, fit preference: ${profile.fit || "not specified"}.${siblingVibes.length ? ` This person is getting ${siblingVibes.length + 1} looks generated in this same shoot. The OTHER looks' vibes are: ${siblingVibes.join(", ")}. Your expression, pose, body language, and setting for THIS look must be clearly and obviously different from all of those — do not converge on a similar "safe" default.` : ""} Study their actual face in the photo and direct this exact full-length head-to-toe shoot from scratch showing the complete outfit down to the footwear on their feet and jewellery, honoring the vibe/energy brief above but translated onto this specific real face — do not just restate the brief, show how it looks on THIS person. Decide a setting/background genuinely fitting this occasion (for cocktail, mocktail, or evening party settings, choose an upscale evening lounge, rooftop terrace, or chic night soirée venue with warm bokeh ambient lighting; for contemporary sarees or Indo-Western fusion, capture confident poised posture that showcases modern drapes, sculpted bustiers/blazers, and belts; for vacation or beach settings, choose a bright, breezy resort or coastal environment; strictly avoid formal office or heavy ethnic backdrops unless explicitly fitting), describe exactly how the new hairstyle ("${look.hairstyle}") should render on their actual head shape and hair as seen in the photo, and give concrete direction on what will make this exact person look genuinely great in this exact look.`,
             },
             { type: "image_url", image_url: { url: photoUrl, detail: "low" } },
+            // Their own full-body photo: pose and fit are directed for this real body, not guessed from a face
+            ...(bodyPhotoUrl
+              ? [
+                  {
+                    type: "text" as const,
+                    text: "The SECOND image is this same person's own full-body photo. Base 'bodyLanguage' and 'fitNotes' on their real body as it appears there: their height, proportions, build, shoulders, waist, hips and natural stance. Direct a natural, relaxed pose that suits this real body and keeps its true shape and proportions (standing or walking naturally, weight on one leg, hands relaxed or holding the bag or dupatta). Never direct an exaggerated fashion-model pose (mid-twirl spin, extreme hip pop, deep twist, legs crossed to lengthen them, low camera angle that stretches the body). Make the looks different through setting, expression, hand placement and camera framing, not through extreme poses. Never comment on or judge their body.",
+                  },
+                  { type: "image_url" as const, image_url: { url: bodyPhotoUrl, detail: "high" as const } },
+                ]
+              : []),
           ],
         },
       ],
@@ -236,7 +247,8 @@ async function editViaResponsesApi(
           { type: "input_text", text: prompt },
           { type: "input_image", image_url: photoUrl, detail: "original" },
           // The person's own full-body photo (second reference image, see buildBodyReferenceInstruction)
-          ...(bodyPhotoUrl ? [{ type: "input_image" as const, image_url: bodyPhotoUrl, detail: "high" as const }] : []),
+          // detail "original": no downscaling, so the body's real proportions are seen at full resolution
+          ...(bodyPhotoUrl ? [{ type: "input_image" as const, image_url: bodyPhotoUrl, detail: "original" as const }] : []),
         ],
       },
     ],
@@ -338,11 +350,12 @@ export async function buildLookImagePrompt({
   siblingVibes,
   requestOptions,
 }: GenerateLookImageInput): Promise<LookImagePrompt> {
-  const stylingAddendum = photoUrl
-    ? await writeStylingAddendum(getOpenAIClient(), look, profile, context, photoUrl, siblingVibes ?? [], requestOptions)
-    : null;
   // The full-body photo is only used alongside the face photo (it is the second reference image)
-  const hasBodyPhoto = Boolean(photoUrl && usableBodyPhoto(profile.bodyPhotoUrl));
+  const bodyPhotoUrl = photoUrl ? usableBodyPhoto(profile.bodyPhotoUrl) : undefined;
+  const hasBodyPhoto = Boolean(bodyPhotoUrl);
+  const stylingAddendum = photoUrl
+    ? await writeStylingAddendum(getOpenAIClient(), look, profile, context, photoUrl, siblingVibes ?? [], requestOptions, bodyPhotoUrl)
+    : null;
   return {
     prompt: buildLookEditPrompt(look, profile, context, stylingAddendum, { hasBodyPhoto }),
     hasStylingAddendum: !photoUrl || stylingAddendum !== null,

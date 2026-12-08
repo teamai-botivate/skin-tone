@@ -1271,6 +1271,36 @@ export function checkProductConsistency(
     }
   }
 
+  // 3e. SKIRT SHAPE: a high-waisted midi pencil skirt is not met by a flared mini, a tiered maxi
+  // or a polka-dot A-line. Length, silhouette and print must match whenever both name them.
+  if (category === "outfit" && subcat === "skirt" && requiredItemTitle) {
+    const productText = `${cleanName} ${productPathWords(urlStr)}`;
+    const lengthOf = (t: string) =>
+      /\b(maxi|long|ankle[\s-]*length|floor[\s-]*length)\b/i.test(t) ? "maxi"
+        : /\b(midi|knee[\s-]*length|calf[\s-]*length|tea[\s-]*length)\b/i.test(t) ? "midi"
+          : /\b(mini|short|shorts)\b/i.test(t) ? "mini" : "";
+    const requiredLength = lengthOf(requiredItemTitle);
+    const productLength = lengthOf(cleanName);
+    if (requiredLength && productLength && requiredLength !== productLength) {
+      return { isConsistent: false, reason: `Requirement is a ${requiredLength} skirt, but item is a ${productLength} skirt: ${productName} (${urlStr})` };
+    }
+    const FITTED_SKIRT_RE = /\b(pencil|bodycon|sheath|column|fitted|straight)\b/i;
+    const FLOWY_SKIRT_RE = /\b(a[\s-]*line|flared?|skater|circle|pleated|tiered|ruffled?|ruffles|umbrella|flowy|swing|godet|gathered)\b/i;
+    const shapeOf = (t: string) => (FITTED_SKIRT_RE.test(t) && !FLOWY_SKIRT_RE.test(t) ? "fitted" : FLOWY_SKIRT_RE.test(t) && !FITTED_SKIRT_RE.test(t) ? "flowy" : "");
+    const requiredShape = shapeOf(requiredItemTitle);
+    const productShape = shapeOf(productText);
+    if (requiredShape && productShape && requiredShape !== productShape) {
+      return {
+        isConsistent: false,
+        reason: `Requirement is a ${requiredShape === "fitted" ? "fitted (pencil/straight)" : "flowy (A-line/flared)"} skirt, but item is ${productShape === "fitted" ? "fitted" : "flared/flowy"}: ${productName} (${urlStr})`,
+      };
+    }
+    const PRINT_RE = /\b(polka[\s-]*dots?|floral|printed|prints?|striped|stripes|checked|checks|plaid|gingham|animal|leopard|zebra|abstract|geometric|paisley|tie[\s-]*dye|ikat|bandhani)\b/i;
+    if (PRINT_RE.test(cleanName) && !PRINT_RE.test(requiredItemTitle)) {
+      return { isConsistent: false, reason: `Requirement '${requiredItemTitle}' is a solid skirt, but item is printed: ${productName} (${urlStr})` };
+    }
+  }
+
   // 4. COLOR CLASH CHECK (e.g. Pink trousers on Chocolate Brown suit, or Red on Emerald Green)
   // Clothing must be the colour of the recommended garment: a product whose own name gives
   // only other colours (a white or coral blouse for a charcoal saree) is a different item.
@@ -3171,6 +3201,14 @@ export const KNOWN_COLOR_HEX_MAP: Record<string, string> = {
   "#06b6d4": "Teal",
   "#84cc16": "Lime Green",
 
+  // Warm earth tones the skin-tone palettes often use (so their hexes are not read as plain red)
+  "#b7410e": "Rust",
+  "#e2725b": "Terracotta",
+  "#cc5500": "Burnt Orange",
+  "#d4a017": "Mustard",
+  "#e1ad01": "Mustard",
+  "#ff7f50": "Coral",
+
   // Reds, Maroons & Corals
   "#ef4444": "Red",
   "#b91c1c": "Crimson Red",
@@ -3228,7 +3266,7 @@ function parseHexToRgb(hex: string): { r: number; g: number; b: number } | null 
 }
 
 const GARMENT_NOUN_PATTERN =
-  /\b(churidar|sherwani|kurta|kurti|trousers?|pants?|shirts?|blazers?|jackets?|bombers?|coats?|cardigans?|hoodies?|vests?|waistcoats?|bundi|koti|mojris?|shoes?|dresses?|tops?|bottoms?|suits?|sets?|lehenga|choli|saree|dupatta|dupattas?|stoles?|shawls?|doshala|lohi|chaddar|angavastram|footwear|accessories)\b/i;
+  /\b(churidar|sherwani|kurta|kurti|trousers?|pants?|shirts?|blazers?|jackets?|bombers?|coats?|cardigans?|hoodies?|vests?|waistcoats?|bundi|koti|mojris?|shoes?|dresses?|tops?|bottoms?|suits?|sets?|lehenga|choli|saree|dupatta|dupattas?|stoles?|shawls?|doshala|lohi|chaddar|angavastram|skirts?|shorts|jeans|palazzos?|shararas?|ghararas?|dhotis?|gowns?|jumpsuits?|rompers?|co-?ords?|blouses?|camisoles?|corsets?|bustiers?|bralettes?|tunics?|kaftans?|anarkalis?|leggings|joggers|chinos|culottes|capes?|shrugs?|footwear|accessories)\b/i;
 
 const FASHION_COLOR_PATTERNS: Array<{ name: string; re: RegExp }> = [
   // A look in many bright colours ("Bright Print", "multicolour", "colourful")
@@ -3345,10 +3383,11 @@ const COLOR_FAMILY: Record<string, string> = {
   Maroon: "red", Red: "red", Rust: "rust", Berry: "berry",
   Coral: "coral", Peach: "coral", Orange: "orange",
   Mustard: "gold", Yellow: "gold", Gold: "gold", Champagne: "gold",
-  Nude: "brown", Mauve: "purple",
+  // Pale beige/nude is its own family: a beige skirt is not a rust or brown look's skirt
+  Nude: "beige", Mauve: "purple",
   Silver: "grey", Charcoal: "grey", Slate: "grey", Grey: "grey",
   Black: "black",
-  Beige: "brown", "Chocolate Brown": "brown", Brown: "brown",
+  Beige: "beige", "Chocolate Brown": "brown", Brown: "brown",
   Purple: "purple",
   Multicolour: "multi",
 };
@@ -3366,7 +3405,8 @@ const COMPATIBLE_FAMILIES: Record<string, string[]> = {
   green: ["teal"],
   rust: ["red", "brown", "orange"],
   red: ["rust", "berry"],
-  brown: ["rust"],
+  brown: ["rust", "beige"],
+  beige: ["brown"],
   coral: ["pink", "orange"],
   orange: ["coral", "rust"],
   pink: ["coral", "berry"],

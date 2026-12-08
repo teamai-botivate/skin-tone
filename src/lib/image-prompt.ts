@@ -49,9 +49,12 @@ export function buildMinimalPoseFallback(): string {
 export function buildBodyReferenceInstruction(hasBodyPhoto: boolean): string {
   return hasBodyPhoto
     ? "TWO REFERENCE PHOTOS OF THE SAME PERSON: the FIRST image is their face (identity, facial features, skin tone); the SECOND image is their own full-body photo. " +
-        "Take their real body from the SECOND image: height and overall proportions, head-to-body ratio, shoulder width, bust, waist, hips, arm and leg length, body weight and build, posture, and the skin tone of their neck, arms and hands. " +
-        "The rendered body must be recognisably THIS person's body, at its real size and shape — never slimmer, taller, older, younger or more 'model-like'. " +
-        "Ignore the second photo's clothes, pose and background: only the new outfit, pose and setting described here are used."
+        "Take their real body from the SECOND image: height and overall proportions, head-to-body ratio, shoulder width, bust, waist, hips, tummy, arm and leg length, body weight and build, and the skin tone of their neck, arms and hands. " +
+        "Keep how they naturally carry themselves, as the SECOND image shows: shoulder set, spine and neck line, and natural stance. " +
+        "The rendered body must be recognisably THIS person's body, at its real size and shape — never slimmer, taller, longer-legged, curvier, older, younger or more 'model-like'. " +
+        "POSE: a natural, relaxed pose a real person of this body would hold for a photo (standing or walking naturally, weight on one leg, hands relaxed, at a pocket, holding the bag or touching the dupatta). " +
+        "Never an exaggerated fashion-model pose that changes how the body looks: no mid-twirl spins, extreme hip pops, deep twists, crossed legs that lengthen the legs, or low camera angles that stretch the body. " +
+        "Ignore only the second photo's clothes and background."
     : "BODY: only a face photo is available. Give the person a natural, believable body that clearly belongs to the face in the photo: the same age, the same skin tone on neck, arms and hands, and the build suggested by their face, jaw, neck and shoulders — do not default to a generic slim fashion-model body. " +
         "Keep a realistic head-to-body proportion for their age (an adult is about seven to seven and a half head-heights tall); the head must not look enlarged or too small for the body.";
 }
@@ -175,7 +178,9 @@ export function buildLookEditPrompt(
     : "";
 
   const parts = [
-    `This is a photo of a real specific person. The ONLY thing that must never change is WHO this person is: their face, facial structure, facial features, and skin tone must stay recognizably this exact same person. Everything else — hairstyle, expression, pose, body language, clothing, makeup, background — is yours to change as much as needed to produce the best possible result. Preserving identity is not the same as preserving the original photo; you are re-styling this person for a new shoot, not lightly editing their selfie.`,
+    options.hasBodyPhoto
+      ? `This is a real specific person. Two things must never change: WHO this person is (their face, facial structure, facial features and skin tone stay recognizably this exact same person) and THEIR REAL BODY (the size, shape, proportions and build shown in their full-body photo). Hairstyle, expression, clothing, makeup and background are yours to change; the pose changes only within the natural-pose rule below. You are re-styling this person for a new shoot, not lightly editing their photo.`
+      : `This is a photo of a real specific person. The ONLY thing that must never change is WHO this person is: their face, facial structure, facial features, and skin tone must stay recognizably this exact same person. Everything else — hairstyle, expression, pose, body language, clothing, makeup, background — is yours to change as much as needed to produce the best possible result. Preserving identity is not the same as preserving the original photo; you are re-styling this person for a new shoot, not lightly editing their selfie.`,
     demographicInstruction,
     buildBodyReferenceInstruction(Boolean(options.hasBodyPhoto)),
     "The face must be seamlessly and naturally part of the new photo — matching the new lighting, angle, and skin tone rendering of the rest of the scene. It must never look like a face cut out and pasted onto a different body or pose; the neck, jaw, hairline, and shoulders must blend continuously into the body below with consistent lighting and perspective, as if this is one single photograph taken in one moment, not a composite.",
@@ -210,7 +215,9 @@ export function buildLookEditPrompt(
       ? `Pose, expression, hairstyle rendering, setting, and body language for this specific person and this specific look (decided by analyzing their actual photo, and deliberately different from this person's other looks in this same shoot): Facial expression: ${addendum.expression} Head and camera angle: ${addendum.headAndCameraAngle} Body language and pose: ${addendum.bodyLanguage} How the new hairstyle should actually render on this person's head/face shape: ${addendum.hairstyleRendering} Background/setting: ${addendum.environmentAndSetting} What will make this specific person look genuinely great in this look: ${addendum.flatteringDirection} ${addendum.fitNotes}`
       : "",
     "Natural lighting, tasteful and supportive, no beauty filter, no visible text or watermark. Professional editorial photo quality, the kind of natural, well-composed photo you'd see in a stylish social-media outfit post — not a stiff studio ID photo.",
-    "Reminder: keep the same face and identity as the input photo, seamlessly integrated into the new scene (not pasted-looking) — full-length head-to-toe framing with the complete outfit and footwear fully visible, hairstyle, expression, pose, and clothing all changed as directed above.",
+    options.hasBodyPhoto
+      ? "Reminder: keep the same face and identity as the FIRST photo and the same real body (size, shape, proportions, build) as the SECOND photo, seamlessly integrated into the new scene (not pasted-looking) — full-length head-to-toe framing with the complete outfit and footwear fully visible, in a natural pose, with hairstyle, expression and clothing changed as directed above."
+      : "Reminder: keep the same face and identity as the input photo, seamlessly integrated into the new scene (not pasted-looking) — full-length head-to-toe framing with the complete outfit and footwear fully visible, hairstyle, expression, pose, and clothing all changed as directed above.",
   ];
   return parts.filter(Boolean).join(" ");
 }
