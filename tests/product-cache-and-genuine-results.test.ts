@@ -64,7 +64,7 @@ assert.equal(
   baseKey,
   "Reordering an order-insensitive color list must not bust the cache",
 );
-assert.ok(baseKey.startsWith("v14:"), "Cache key must carry the bumped cache version");
+assert.ok(baseKey.startsWith("v19:"), "Cache key must carry the bumped cache version");
 console.log("✓ Test 1 Passed");
 
 // -----------------------------------------------------------------------------

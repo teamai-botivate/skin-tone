@@ -314,7 +314,17 @@ const CO_ORD_BOTTOM_KINDS: Array<{ kind: string; re: RegExp }> = [
 ];
 
 export function coOrdSetMismatch(productText: string, requiredSetTitle?: string): string | null {
-  if (NOT_CO_ORD_RE.test(productText)) return "the product is a different ethnic outfit (saree, lehenga, kurta, gown…)";
+  // Stores sell a "top with sharara/gharara" as a short or sleeveless kurti set: that is the same
+  // outfit, unless the look's top is a crop top, bustier, blouse, choli or bralette. A long,
+  // straight or anarkali kurta is still a different outfit.
+  const kurtiSharara =
+    !!requiredSetTitle &&
+    /\b(shararas?|ghararas?)\b/i.test(requiredSetTitle) &&
+    !/\b(crop\s*tops?|bustiers?|blouses?|cholis?|bralettes?|corsets?)\b/i.test(requiredSetTitle) &&
+    /\b(shararas?|ghararas?)\b/i.test(productText) &&
+    (/\bkurtis?\b/i.test(productText) || /\b(short|sleeveless|peplum)\s+(?:\w+\s+){0,3}kurtas?\b/i.test(productText)) &&
+    !/\b(sarees?|saris?|lehe?ngas?|anarkalis?|gowns?|sherwanis?|straight\s+kurtas?|long\s+kurtas?|a-?line\s+kurtas?)\b/i.test(productText);
+  if (!kurtiSharara && NOT_CO_ORD_RE.test(productText)) return "the product is a different ethnic outfit (saree, lehenga, kurta, gown…)";
   if (!SET_EVIDENCE_RE.test(productText)) return "the product is a single piece, not a set";
   // "Co-ord" / "3-piece" already says what it is; a plain "… Set" must name a top or a bottom
   const namesCoOrd = /\b(co-?ords?|[23]\s*-?\s*pc|[23]\s*-?\s*pieces?|three\s*-?\s*piece|two\s*-?\s*piece)\b/i.test(productText);
@@ -494,12 +504,29 @@ const ADD_ON_GARMENT_KINDS = new Set(["blouse", "dupatta"]);
 const MAIN_GARMENT_RE = /\b(sarees?|saris?|lehe?ngas?|chaniyas?|ghagras?|kurtas?|kurtis?|anarkalis?|shararas?|ghararas?|gowns?|dress(?:es)?|suits?|salwars?)\b/i;
 const SET_WORD_RE = /\b(sets?|with|combo|and)\b|&/i;
 
+const ETHNIC_GARMENT_RE =
+  /\b(lehe?ngas?|chaniyas?|ghagras?|cholis?|sarees?|saris?|shararas?|ghararas?|kurtas?|kurtis?|anarkalis?|dupattas?|odhnis?|chunnis?|salwars?|patiala|dhotis?|sherwanis?|rajasthani|punjabi|haryanvi|gujarati|navratri|garba|ethnic|traditional)\b/i;
+const COSTUME_RE = /\b(costumes?|fancy[\s-]*dress|role[\s-]*play|cosplay)\b/i;
+
+/**
+ * A western dress (party dress, tutu, frock, gown) is never met by ethnic wear or a costume:
+ * "Girls Rajasthani Ghagra Choli Dress with Dupatta" says "dress" but is a lehenga set.
+ * Returns why it fails, or null. Only applies when the requirement itself names no ethnic garment.
+ */
+export function westernDressMismatch(requiredTitle: string, productText: string): string | null {
+  const req = requiredTitle || "";
+  if (!/\b(dress(?:es)?|frocks?|gowns?|tutus?)\b/i.test(req) || ETHNIC_GARMENT_RE.test(req)) return null;
+  if (COSTUME_RE.test(productText)) return "product is a fancy-dress costume";
+  const ethnic = productText.match(ETHNIC_GARMENT_RE);
+  return ethnic ? `product is ethnic wear (${ethnic[0]})` : null;
+}
+
 /** Footwear groups; a requirement and a product match when they share a group. */
 const FOOTWEAR_KINDS: Array<{ kind: string; subcats: string[]; re: RegExp }> = [
   { kind: "heels", subcats: ["heels"], re: /\b(heels?|heeled|stilettos?|pumps?|wedges?|kitten)\b/i },
   { kind: "juttis", subcats: ["juttis", "mojaris"], re: /\b(juttis?|jutis?|mojaris?|mojris?|kolhapuris?|nagras?|khussas?)\b/i },
-  { kind: "sandals", subcats: ["sandals", "slides"], re: /\b(sandals?|slides?|flip[\s-]*flops?|espadrilles?|slippers?)\b/i },
-  { kind: "flats", subcats: ["flats"], re: /\b(flats?|ballerinas?|ballet|mules?)\b/i },
+  { kind: "sandals", subcats: ["sandals", "slides", "ethnic_sandals", "party_sandals"], re: /\b(sandals?|slides?|flip[\s-]*flops?|espadrilles?|slippers?|kolhapuris?|chappals?)\b/i },
+  { kind: "flats", subcats: ["flats"], re: /\b(flats?|ballerinas?|ballet|mules?|bellies|belly\s*shoes?|mary[\s-]*janes?)\b/i },
   { kind: "sneakers", subcats: ["sneakers"], re: /\b(sneakers?|trainers?|canvas\s*shoes?|running\s*shoes?|sports?\s*shoes?)\b/i },
   { kind: "loafers", subcats: ["loafers"], re: /\b(loafers?|moccasins?|slip[\s-]*ons?)\b/i },
   { kind: "formal shoes", subcats: ["formal_shoes"], re: /\b(derbys?|oxfords?|brogues?|formal\s*shoes?)\b/i },
@@ -508,9 +535,9 @@ const FOOTWEAR_KINDS: Array<{ kind: string; subcats: string[]; re: RegExp }> = [
 
 /** Jewellery types; a single piece is never met by a multi-piece set. */
 const JEWELLERY_KINDS: Array<{ kind: string; re: RegExp }> = [
-  { kind: "earrings", re: /\b(earrings?|ear\s*rings?|studs?|jhumk(?:a|as|i|is)|chandbalis?|hoops?|danglers?|huggies?|ear\s*cuffs?)\b/i },
+  { kind: "earrings", re: /\b(earrings?|ear\s*rings?|studs?|jhumk(?:a|as|i|is)|chandbalis?|hoops?|danglers?|huggies?|ear\s*cuffs?|ear\s*climbers?|ear\s*crawlers?|ear\s*jackets?|threaders?|ear\s*chains?|kaan\s*chains?)\b/i },
   { kind: "necklace", re: /\b(necklaces?|chokers?|pendants?|mangalsutras?|haar)\b/i },
-  { kind: "wristwear", re: /\b(bangles?|bracelets?|kadas?|cuffs?)\b/i },
+  { kind: "wristwear", re: /\b(bangles?|bracelets?|kadas?)\b|(?<!ear\s?)\bcuffs?\b/i },
   { kind: "ring", re: /(?<!ear\s?)(?<!nose\s)\brings?\b/i },
   { kind: "maang tikka", re: /\b(maang\s*tikkas?|mang\s*tikkas?|tikkas?|matha\s*pattis?)\b/i },
   { kind: "nose ring", re: /\b(naths?|nathnis?|nose\s*(?:rings?|pins?))\b/i },
@@ -622,6 +649,8 @@ export function lensMatchFitsRequirement(
       const why = coOrdSetMismatch(titleText, spec.itemTitle);
       return why ? { ok: false, reason: "subcategory_mismatch", detail: why } : { ok: true };
     }
+    const dressWhy = westernDressMismatch(spec.itemTitle, `${titleText} ${pathText}`);
+    if (dressWhy) return { ok: false, reason: "subcategory_mismatch", detail: dressWhy };
     // The planned subcategory names the kind first: a "kurta set with palazzo and dupatta" is a kurta
     const required =
       SUBCAT_GARMENT_KIND[spec.itemSubcategory || ""] ?? GARMENT_KINDS.find((k) => k.re.test(plain(spec.itemTitle)))?.kind;
@@ -1241,6 +1270,12 @@ export function checkProductConsistency(
     }
   }
 
+  // 3b2. WESTERN DRESS: a party dress / frock / gown is never met by ethnic wear or a costume
+  if (category === "outfit" && requiredItemTitle) {
+    const why = westernDressMismatch(requiredItemTitle, `${cleanName} ${productPathWords(urlStr)} ${(citationTitle || "").toLowerCase()}`);
+    if (why) return { isConsistent: false, reason: `Requirement is a western dress, but ${why}: ${productName} (${urlStr})` };
+  }
+
   // 3c. INDO-WESTERN CO-ORD SET: the product must be such a set (crop top + dhoti/palazzo/sharara
   // [+ jacket]), never a single crop top, a saree, lehenga, kurta or gown
   if (category === "outfit" && subcat === CO_ORD_SET_SUBCAT) {
@@ -1399,7 +1434,29 @@ export function checkProductConsistency(
     }
 
     // Footwear subcategory consistency check
-    if (subcat ? (subcat === "sandals" || subcat === "slides") : (cleanName.includes("sandal") || cleanName.includes("slide"))) {
+    if (subcat === "ethnic_sandals") {
+      const isSandal = /\b(sandals?|kolhapuris?|chappals?|paduka|ethnic\s*(flats?|footwear)|juttis?|mojaris?|nagras?)\b/i.test(fullCheckText);
+      const isCasualSlide =
+        /\b(slides?|sliders?|flip[\s-]*flops?|floaters?|slippers?|crocs|clogs?|sports?|running|sneakers?|flip)\b/i.test(fullCheckText) ||
+        /\b(adidas|nike|puma|reebok|campus|sparx|asics|skechers|crocs)\b/i.test(`${cleanName} ${(brand || "").toLowerCase()}`);
+      if (!isSandal || isCasualSlide) {
+        return {
+          isConsistent: false,
+          reason: `Subcategory is Ethnic Sandals, but item is a slide, flip-flop or sports sandal: ${productName} (${urlStr})`,
+        };
+      }
+    } else if (subcat === "party_sandals") {
+      const isSandal = /\b(sandals?|mary[\s-]*janes?|bellies|ballerinas?|flats?)\b/i.test(fullCheckText);
+      const isCasualSlide =
+        /\b(slides?|sliders?|flip[\s-]*flops?|floaters?|slippers?|crocs|clogs?|sports?|running|sneakers?|cartoon|summer|beach|eva)\b/i.test(fullCheckText) ||
+        /\b(adidas|nike|puma|reebok|campus|sparx|asics|skechers|crocs)\b/i.test(`${cleanName} ${(brand || "").toLowerCase()}`);
+      if (!isSandal || isCasualSlide) {
+        return {
+          isConsistent: false,
+          reason: `Subcategory is Party Sandals, but item is a slide, flip-flop or casual sandal: ${productName} (${urlStr})`,
+        };
+      }
+    } else if (subcat ? (subcat === "sandals" || subcat === "slides") : (cleanName.includes("sandal") || cleanName.includes("slide"))) {
       const isSandal = /\b(sandal|sandals|slides?|sliders?|flip-flop[s]?|slippers?|espadrilles?|open-toe|floaters?|clogs?)\b/i.test(fullCheckText);
       const isWrongFoot = /\b(sneakers?|boots?|running\s*shoes?|oxfords?|stilettos?)\b/i.test(cleanName) && !isSandal;
       if (!isSandal || isWrongFoot) {
@@ -1446,7 +1503,7 @@ export function checkProductConsistency(
         };
       }
     } else if (subcat ? subcat === "flats" : (cleanName.includes("flat") || cleanName.includes("ballerina"))) {
-      const isFlat = /\b(flats?|ballerinas?|ballet\s*flats?|mules?|bellies|belly\s*shoes?)\b/i.test(fullCheckText);
+      const isFlat = /\b(flats?|ballerinas?|ballet\s*flats?|mules?|bellies|belly\s*shoes?|mary[\s-]*janes?)\b/i.test(fullCheckText);
       const isWrongFoot = /\b(heels?|stilettos?|boots?|sneakers?)\b/i.test(cleanName) && !isFlat;
       if (!isFlat || isWrongFoot) {
         return {
@@ -3640,6 +3697,8 @@ export type DetectedAccessory = {
     | "watch"
     | "ring"
     | "maang_tikka"
+    | "nose_ring"
+    | "anklet"
     | "bag"
     | "belt"
     | "sunglasses"
@@ -3702,13 +3761,22 @@ export function extractDynamicLookAccessories(
     if (/\b(?:watch|watches|timepiece|timepieces|chronograph)\b/i.test(l)) {
       return { type: "watch", category: "jewellery" };
     }
+    // Ear and nose pieces first: an "ear cuff" is not a bracelet cuff, a "nose ring" not a finger ring
+    if (/\b(?:jhumka|jhumkas|jhumki|jhumkis|earring|earrings|stud|studs|hoop|hoops|chandbali|chandbalis|huggie|huggies|dangler|danglers|ear\s*cuffs?|ear\s*climbers?|ear\s*crawlers?|ear\s*jackets?|threaders?|kaan\s*chain|ear\s*chains?)\b/i.test(l)) {
+      if (isChild || isMan) return null;
+      return { type: "earrings", category: "jewellery" };
+    }
+    if (/\b(?:nath|naths|nathni|nose\s*rings?|nose\s*pins?|nose\s*studs?|septum\s*rings?)\b/i.test(l)) {
+      if (isChild || isMan) return null;
+      return { type: "nose_ring", category: "jewellery" };
+    }
+    if (/\b(?:anklets?|payals?|payal)\b/i.test(l)) {
+      if (isChild || isMan) return null;
+      return { type: "anklet", category: "jewellery" };
+    }
     if (/\b(?:ring|rings|band|finger ring|cocktail ring)\b/i.test(l) && !l.includes("earring") && !l.includes("spring") && !l.includes("string")) {
       if (isChild) return null;
       return { type: "ring", category: "jewellery" };
-    }
-    if (/\b(?:jhumka|jhumkas|earring|earrings|stud|studs|hoop|hoops|chandbali|chandbalis|huggie|huggies|dangler|danglers)\b/i.test(l)) {
-      if (isChild || isMan) return null;
-      return { type: "earrings", category: "jewellery" };
     }
     if (/\b(?:necklace|necklaces|chain|chains|pendant|pendants|choker|chokers|haar|mangalsutra|locket)\b/i.test(l)) {
       if (isChild) return null;
@@ -4991,7 +5059,7 @@ export function detectFootwearSpec(
   const explicitFootwear: Array<{ pattern: RegExp; subcat: string; label: () => string }> = [
     { pattern: /\b(mojaris?|juttis?|kolhapuris?|nagras?|khussas?)\b/i, subcat: "mojaris", label: () => "Handcrafted Ethnic Mojaris / Juttis" },
     {
-      pattern: /\b(sandals?|slides?|sliders?|flip-flop[s]?|espadrilles?|slippers?)\b/i,
+      pattern: /\b(sandals?|slides?|sliders?|flip-flop[s]?|espadrilles?|slippers?|jelly|jellies)\b/i,
       subcat: "sandals",
       label: () => (/\bslides?\b/i.test(lowerFoot) ? "Slide Sandals" : "Comfort Sandals"),
     },
@@ -5002,7 +5070,7 @@ export function detectFootwearSpec(
       subcat: "heels",
       label: () => (/\bblock\b/i.test(lowerFoot) ? "Block Heels" : "Heeled Pumps / Sandals"),
     },
-    { pattern: /\b(flats?|ballerinas?|ballet\s*flats?|mules?)\b/i, subcat: "flats", label: () => "Ballet Flats" },
+    { pattern: /\b(flats?|ballerinas?|ballet\s*flats?|mules?|bellies|belly\s*shoes?|mary[\s-]*janes?)\b/i, subcat: "flats", label: () => (/\bmary[\s-]*janes?\b/i.test(lowerFoot) ? "Mary Jane Shoes" : "Ballet Flats") },
     { pattern: /\b(boots?|chelsea)\b/i, subcat: "boots", label: () => "Chelsea Boots" },
     { pattern: /\b(sneakers?|trainers?|canvas\s*shoes?)\b/i, subcat: "sneakers", label: () => "Minimalist Sneakers / Shoes" },
   ];
@@ -5027,7 +5095,33 @@ export function detectFootwearSpec(
     label = "Handcrafted Ethnic Mojaris / Juttis";
   }
 
-  const footColor = resolveFootwearColour(allFootContext || rawFootText, dominantHumanColor, subcat);
+  // "Traditional sandals" under a kurta are ethnic sandals (kolhapuri / ethnic flats), not
+  // sports slides or flip-flops. Slides stay slides only when the look names them.
+  const ethnicOutfit = /\b(kurtas?|kurtis?|sherwani|bandhgala|dhoti|pathani|pyjama|pajama|salwar|churidar|lehenga|saree|sari|sharara|gharara|anarkali)\b/i.test(
+    `${look.outfit || ""} ${look.title || ""}`,
+  );
+  const ethnicSandal =
+    subcat === "sandals" &&
+    !/\b(slides?|sliders?|flip[\s-]*flops?|floaters?|sports?)\b/i.test(lowerFoot) &&
+    (/\b(traditional|ethnic|festive|kolhapuri|embroidered|embellished)\b/i.test(lowerFoot) || ethnicOutfit || isTraditionalOrFestive);
+  if (ethnicSandal) {
+    subcat = "ethnic_sandals";
+    label = "Ethnic Sandals";
+  }
+  // Sandals for a party, birthday or "Princess & Party" look are dressy party sandals
+  // (embellished, ankle-strap), never summer slides or cushioned flip-flops.
+  const isPartyLook = /\b(party|birthday|princess|celebration|cocktail|reception)\b/i.test(allContext);
+  if (
+    subcat === "sandals" &&
+    isPartyLook &&
+    !isVacation &&
+    !/\b(slides?|sliders?|flip[\s-]*flops?|floaters?|sports?)\b/i.test(lowerFoot)
+  ) {
+    subcat = "party_sandals";
+    label = "Embellished Party Sandals";
+  }
+
+  const footColor = resolveFootwearColour(allFootContext || rawFootText, dominantHumanColor, subcat === "ethnic_sandals" || subcat === "party_sandals" ? "sandals" : subcat);
 
   let title = rawFootText;
   if (!title || title.length < 4 || title.toLowerCase() === "shoes" || title.toLowerCase() === "footwear") {
@@ -5066,6 +5160,12 @@ export function detectFootwearSpec(
     footSearchTerm = "kitten heels";
   } else if (/\b(stilettos?|pumps?)\b/i.test(lowerFoot)) {
     footSearchTerm = "heeled pumps";
+  } else if (subcat === "ethnic_sandals") {
+    footSearchTerm = "ethnic kolhapuri sandals";
+  } else if (subcat === "party_sandals") {
+    footSearchTerm = "embellished party sandals ankle strap";
+  } else if (subcat === "flats" && /\bmary[\s-]*janes?\b/i.test(lowerFoot)) {
+    footSearchTerm = "party mary jane shoes";
   } else if (subcat === "sandals") {
     footSearchTerm = "sandals slides";
   } else if (subcat === "mojaris") {
@@ -5283,8 +5383,8 @@ export function planRequirementSpecs(
                   : `${item.title} coordinating with the outfit`;
                 accQuery = `men ${item.title}`;
               } else if (isGarbaOrNavratri || isTraditionalOrFestive) {
-                accStyle = `Rich raw silk stole or pocket square coordinating with festive kurta`;
-                accQuery = `men ${dominantHumanColor} silk stole pocket square Myntra AJIO`;
+                accStyle = `${item.title || "Festive bag"} coordinating with the festive outfit`;
+                accQuery = `men festive ${item.title || "bag"}`;
               } else if (isOfficeOrFormal) {
                 accStyle = `Structured leather briefcase or laptop messenger bag with dedicated compartment`;
                 accQuery = `men ${dominantHumanColor} structured leather briefcase laptop bag Myntra AJIO Tata CLiQ`;
@@ -5336,8 +5436,9 @@ export function planRequirementSpecs(
               (persona === "man" || targetGender === "men") &&
               (isGarbaOrNavratri || isTraditionalOrFestive || /\b(kurta|sherwani|dhoti|pyjama|pajama|bandhgala)\b/i.test(`${look.outfit || ""} ${look.title || ""}`));
             if (isEthnicMen) {
-              accStyle = `Festive pure silk pocket square or royal sherwani brooch pin coordinating with kurta`;
-              accQuery = `men festive silk pocket square brooch set Myntra AJIO`;
+              // Search the belt the look names; never swap it for a different accessory
+              accStyle = `${item.title} coordinating with the festive outfit`;
+              accQuery = `men ${item.title}${/\bbelt\b/i.test(item.title) ? "" : " belt"}`;
             } else if (isBoyAudience) {
               accStyle = `Boys tailored comfortable belt coordinating with outfit`;
               accQuery = `boys ${dominantHumanColor} ${item.title}${/\bbelt\b/i.test(item.title) ? "" : " belt"} Myntra AJIO`;
@@ -5387,87 +5488,10 @@ export function planRequirementSpecs(
               : `Harmonizes the finishing details for this ${profile.occasion || "styling"} edit.`,
           });
         }
-      } else if (!isBoyAudience) {
-        // Fallback if no specific accessory was found in look, but category was requested
-        // Note: For boys kidswear, we do NOT invent fallback accessories (brooches, pocket squares, belts, caps or bags).
-        // Shopping recommendations strictly follow the actual AI-generated look.
-        let accTitle = "";
-        let accStyle = "";
-        let accQuery = "";
-        let fallbackSubcat = "bag";
-
-        if (ctx.isGirl || targetGender === "girls") {
-          if (isGarbaOrNavratri || isTraditionalOrFestive) {
-            fallbackSubcat = "potli";
-            accTitle = "Girls Festive Potli Bag";
-            accStyle = "Festive embellished potli bag with tassel drawstring";
-            accQuery = `girls festive potli bag hair accessory Myntra FirstCry Mumkins AJIO`;
-          } else if (isVacation) {
-            fallbackSubcat = "bag";
-            accTitle = "Girls Soft Cotton Cute Bag";
-            accStyle = "Soft cotton cute pouch bag or sun protection hat";
-            accQuery = `girls cute soft cotton bag FirstCry Myntra Amazon`;
-          } else {
-            fallbackSubcat = "hair_accessory";
-            accTitle = "Girls Cute Hair Accessories & Clips";
-            accStyle = "Everyday cute floral hair clips, headband or soft scrunchies";
-            accQuery = `girls cute floral hair clips headband FirstCry Myntra Amazon`;
-          }
-        } else if (persona === "man" || targetGender === "men") {
-          if (isGarbaOrNavratri || isTraditionalOrFestive) {
-            fallbackSubcat = "other_accessory";
-            accTitle = "Men's Silk Pocket Square & Royal Brooch";
-            accStyle = `Festive pure silk pocket square and matching royal sherwani brooch pin`;
-            accQuery = `men festive silk pocket square brooch set Myntra AJIO`;
-          } else if (isOfficeOrFormal) {
-            fallbackSubcat = "laptop_bag";
-            accTitle = "Men's Structured Leather Briefcase";
-            accStyle = `Structured formal leather briefcase or messenger bag with clean lines`;
-            accQuery = `men structured leather briefcase laptop bag Myntra AJIO Tata CLiQ`;
-          } else {
-            fallbackSubcat = "sunglasses";
-            accTitle = "Men's Classic UV-Protected Sunglasses";
-            accStyle = `Timeless UV-protected sunglasses coordinating with your outfit`;
-            accQuery = `men classic sunglasses Myntra AJIO Amazon`;
-          }
-        } else {
-          if (isGarbaOrNavratri || isTraditionalOrFestive) {
-            fallbackSubcat = "potli";
-            accTitle = "Embroidered Festive Potli Bag with Pearl Handle";
-            accStyle = `Rich velvet or raw silk potli bag with mirror work, drawstring closure, and festive tassels`;
-            accQuery = `${targetGender} ${dominantHumanColor} embroidered potli bag festive clutch Myntra Nykaa AJIO`;
-          } else if (isOfficeOrFormal) {
-            fallbackSubcat = "bag";
-            accTitle = "Structured Leather Formal Handbag";
-            accStyle = `Structured formal handbag with dual handles and clean lines`;
-            accQuery = `${targetGender} ${dominantHumanColor} structured formal handbag tote Myntra AJIO Tata CLiQ`;
-          } else if (isDateNight || isParty) {
-            fallbackSubcat = "clutch";
-            accTitle = "Sleek Metallic Crossbody / Evening Clutch";
-            accStyle = `Compact evening clutch with chain strap`;
-            accQuery = `${targetGender} ${dominantHumanColor} sleek evening clutch crossbody bag Myntra AJIO Nykaa`;
-          } else {
-            fallbackSubcat = "sunglasses";
-            accTitle = "Classic UV-Protected Sunglasses";
-            accStyle = `Timeless UV-protected sunglasses coordinating with your outfit`;
-            accQuery = `${targetGender} classic sunglasses Myntra AJIO Amazon`;
-          }
-        }
-
-        specs.push({
-          category: "accessories",
-          itemTitle: accTitle,
-          itemSubcategory: fallbackSubcat,
-          targetGender,
-          dominantColor: dominantHumanColor,
-          stylingRequirement: accStyle,
-          searchQuery: accQuery.trim(),
-          preferredRetailers: (ctx.isGirl || targetGender === "girls")
-            ? ["Myntra", "FirstCry", "Mumkins", "AJIO", "Amazon India"]
-            : ["Myntra", "AJIO", "Tata CLiQ", "Nykaa Fashion", "Amazon India"],
-          matchContext: `Harmonizes the finishing details for this ${profile.occasion || "styling"} edit.`,
-        });
       }
+      // No accessory named in the look: nothing is invented. Shopping shows only what the
+      // look (and its image) contains, so "Accessories: none" never turns into a pocket
+      // square, brooch, potli or sunglasses the person does not see in the picture.
     }
   }
 

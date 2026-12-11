@@ -33,11 +33,15 @@ export const analyzePhoto = async (photoUrl: string): Promise<PhotoAnalysisResul
   const rawJson = await res.json();
   const data = (rawJson?.data || rawJson) as Partial<PhotoAnalysisResult>;
   if (!data || !data.status) throw new Error('Empty photo analysis response');
+  // A reading without a tone is no reading: never fill in "Medium / Warm" for the person
+  if (!data.skinTone || !data.undertone) {
+    throw new Error("We couldn't read your skin tone from this photo. Please retry, or retake your face selfie in good, even light with your whole face visible.");
+  }
 
   return {
     status: data.status,
-    skinTone: data.skinTone || 'Medium',
-    undertone: data.undertone || 'Warm',
+    skinTone: data.skinTone,
+    undertone: data.undertone,
     contrast: data.contrast || 'Medium',
     confidence: typeof data.confidence === 'number' ? data.confidence : 85,
   };

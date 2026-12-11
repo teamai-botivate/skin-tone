@@ -20,7 +20,9 @@ export function Review({
   const rows: { label: string; value: string; target: string }[] = [
     {
       label: 'Appearance',
-      value: `${profile.appearance.skinTone || 'Medium'} · ${profile.appearance.undertone || 'Warm'} undertone · ${profile.appearance.confidence || 85}% confidence`,
+      value: profile.appearance.skinTone
+        ? `${profile.appearance.skinTone} · ${profile.appearance.undertone || 'undertone not set'}${profile.appearance.undertone ? ' undertone' : ''} · ${profile.appearance.confidence ? `${profile.appearance.confidence}% confidence` : 'set by you'}`
+        : 'Not read yet — retake your face selfie',
       target: 'appearance',
     },
     {

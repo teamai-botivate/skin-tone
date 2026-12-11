@@ -49,14 +49,59 @@ export function buildMinimalPoseFallback(): string {
 export function buildBodyReferenceInstruction(hasBodyPhoto: boolean): string {
   return hasBodyPhoto
     ? "TWO REFERENCE PHOTOS OF THE SAME PERSON: the FIRST image is their face (identity, facial features, skin tone); the SECOND image is their own full-body photo. " +
-        "Take their real body from the SECOND image: height and overall proportions, head-to-body ratio, shoulder width, bust, waist, hips, tummy, arm and leg length, body weight and build, and the skin tone of their neck, arms and hands. " +
+        "Take their real body from the SECOND image: height and overall proportions, head-to-body ratio, shoulder width, bust, waist, hips, arm and leg length, body weight and build, and the skin tone of their neck, arms and hands. " +
         "Keep how they naturally carry themselves, as the SECOND image shows: shoulder set, spine and neck line, and natural stance. " +
-        "The rendered body must be recognisably THIS person's body, at its real size and shape — never slimmer, taller, longer-legged, curvier, older, younger or more 'model-like'. " +
+        "The rendered body must be recognisably THIS person's body, at its real size and shape — exactly as they are: never heavier, wider, fuller-faced or broader, and never slimmer, taller, longer-legged, curvier, older, younger or more 'model-like'. When in doubt, follow the SECOND image, not a guess. " +
         "POSE: a natural, relaxed pose a real person of this body would hold for a photo (standing or walking naturally, weight on one leg, hands relaxed, at a pocket, holding the bag or touching the dupatta). " +
         "Never an exaggerated fashion-model pose that changes how the body looks: no mid-twirl spins, extreme hip pops, deep twists, crossed legs that lengthen the legs, or low camera angles that stretch the body. " +
         "Ignore only the second photo's clothes and background."
-    : "BODY: only a face photo is available. Give the person a natural, believable body that clearly belongs to the face in the photo: the same age, the same skin tone on neck, arms and hands, and the build suggested by their face, jaw, neck and shoulders — do not default to a generic slim fashion-model body. " +
+    : "BODY: only a face photo is available. Give the person a natural, believable body that clearly belongs to the face in the photo: the same age, the same skin tone on neck, arms and hands, and an average, healthy build in proportion with their neck and shoulders — never heavier or wider than the photo suggests, and not a generic slim fashion-model body either. A round or full face does not mean a heavy body. " +
         "Keep a realistic head-to-body proportion for their age (an adult is about seven to seven and a half head-heights tall); the head must not look enlarged or too small for the body.";
+}
+
+/**
+ * The jewellery to render: exactly the pieces the look names (the same pieces the shopping
+ * section finds), drawn as current fashion jewellery rather than a generic or dated set.
+ */
+export function buildJewelleryInstruction(look: Pick<LookRecommendation, "jewellery" | "pieces">): string {
+  const text = (look.jewellery || "").replace(/[.\s]+$/, "").trim();
+  const pieceNames = (look.pieces || [])
+    .filter((p) => /jewel/i.test(p.category || ""))
+    .map((p) => [p.name, p.detail].filter(Boolean).join(" — "))
+    .filter((p) => p && !text.toLowerCase().includes(p.toLowerCase()));
+  if (!text || /^(none|no jewell?e?ry)\b/i.test(text)) {
+    return pieceNames.length ? `Jewellery: ${pieceNames.join("; ")}.` : "Jewellery: none — the person wears no jewellery in this look.";
+  }
+  return [
+    `Jewellery: ${text}${pieceNames.length ? ` (pieces: ${pieceNames.join("; ")})` : ""}.`,
+    "Render exactly these pieces and no others: each with the type, design, size, metal and finish named, crafted like current designer fashion jewellery (crisp modern shapes and a realistic metal shine), never a generic, dated or costume-looking set.",
+    "Every piece must be clearly visible in the photo: any earrings show clearly (hair styled so it does not hide them), and any necklace, bracelet, ring or watch sits naturally on the neck and wrist at a believable real-life scale.",
+  ].join(" ");
+}
+
+/**
+ * The face is lit from the front whatever the setting: a sunset or backlit scene left the face in
+ * shadow and the person looked darker than they are.
+ */
+export const FACE_LIGHTING_INSTRUCTION =
+  "SKIN TONE & FACE LIGHT: their skin tone must match the reference photo exactly — never darker, duller or greyer, and never lightened or whitened. " +
+  "Light the face like a professional portrait: a soft, even key light from the front (bounce or reflector), so the face is bright, clear and evenly lit, with catchlights in the eyes. " +
+  "Whatever the setting (sunset, evening, indoor or night), the background may be moody or backlit but the face and body are never in shadow, silhouetted or underexposed. " +
+  "Shoot with a portrait lens from a slight distance at chest-to-eye height (no wide-angle distortion, no high or low angle that widens the face or body).";
+
+/**
+ * The look's makeup, applied visibly. A bare "Makeup: …" line next to "no beauty filter" came out
+ * as no makeup at all.
+ */
+export function buildMakeupInstruction(makeup: string | undefined): string {
+  const text = (makeup || "").replace(/[.s]+$/, "").trim();
+  if (!text || /^(none|no makeup)/i.test(text)) return "Makeup: none — natural, clean, well-groomed skin.";
+  if (/^(clean|natural)s+(naturals+)?grooming/i.test(text)) return `Grooming: ${text}.`;
+  return [
+    `MAKEUP (must be clearly applied and visible on the face): ${text}.`,
+    "Do it like a professional makeup artist for this occasion: an even, radiant base in their own exact shade, defined and groomed brows, the eye makeup described, soft blush and contour that suit their face, and the lip colour described.",
+    "It must read as a finished, polished makeup look in the photo — never a bare, unmade face — while their features and skin tone stay exactly their own.",
+  ].join(" ");
 }
 
 export function buildLookEditPrompt(
@@ -82,7 +127,17 @@ export function buildLookEditPrompt(
   // Ethnic wear is only ruled out for an explicitly western look; a traditional, fusion or mixed
   // direction keeps whatever garments the look names.
   const excludesEthnicWear = styleDirection === "western";
-  const garmentBreakdown = (look.pieces || []).filter((p) => !NON_GARMENT_PIECE_CATEGORY.test(p.category)).map((p) => p.name);
+  // Each piece with its own description: "Top" alone let the model draw a kurta for a
+  // "sleeveless top with lace detailing", and a matching dupatta for a cream mirror-work one
+  const garmentBreakdown = (look.pieces || [])
+    .filter((p) => !NON_GARMENT_PIECE_CATEGORY.test(p.category))
+    .map((p) => {
+      const name = (p.name || "").trim();
+      const detail = (p.detail || "").trim().replace(/[.\s]+$/, "");
+      if (!detail || detail.toLowerCase().includes(name.toLowerCase()) && detail.length > name.length + 8) return detail || name;
+      return `${name} (${detail})`;
+    })
+    .filter(Boolean);
 
   const demographicInstruction = ctx.isBoy
     ? `DEMOGRAPHIC & GENDER INTEGRITY: The subject is a young BOY child (age: ${profile.ageGroup || "child"}). The generated photo MUST depict an age-appropriate young boy in boys' kidswear. Do NOT change their gender presentation to a girl. Strictly NO dresses, skirts, chaniya choli, lehenga, adult women's kurtis, high heels, or makeup. The child must be dressed strictly in boys' clothing matching the requested outfit: ${look.outfit}.`
@@ -183,7 +238,7 @@ export function buildLookEditPrompt(
       : `This is a photo of a real specific person. The ONLY thing that must never change is WHO this person is: their face, facial structure, facial features, and skin tone must stay recognizably this exact same person. Everything else — hairstyle, expression, pose, body language, clothing, makeup, background — is yours to change as much as needed to produce the best possible result. Preserving identity is not the same as preserving the original photo; you are re-styling this person for a new shoot, not lightly editing their selfie.`,
     demographicInstruction,
     buildBodyReferenceInstruction(Boolean(options.hasBodyPhoto)),
-    "The face must be seamlessly and naturally part of the new photo — matching the new lighting, angle, and skin tone rendering of the rest of the scene. It must never look like a face cut out and pasted onto a different body or pose; the neck, jaw, hairline, and shoulders must blend continuously into the body below with consistent lighting and perspective, as if this is one single photograph taken in one moment, not a composite.",
+    "The face must be seamlessly and naturally part of the new photo, at the same angle and perspective as the body. It must never look like a face cut out and pasted onto a different body or pose; the neck, jaw, hairline, and shoulders must blend continuously into the body below with consistent lighting and perspective, as if this is one single photograph taken in one moment, not a composite.",
     // Head-to-toe full-length framing mandate
     "COMPOSITION & FRAMING: Strictly compose this as a full-length, head-to-toe fashion editorial photograph. The entire subject must be completely visible from the crown of their head all the way down to their feet and footwear, grounded naturally in the environment. Do NOT crop at the waist, hips, thighs, or knees; the complete outfit, bottoms, and styled footwear must be fully visible in the image.",
     "The head and face must be sized correctly and naturally for a full-length photograph — proportional to the rest of the body the way a real full-body editorial photo actually looks, not enlarged or close-up-sized like a selfie.",
@@ -193,12 +248,12 @@ export function buildLookEditPrompt(
     addendum ? "" : buildMinimalPoseFallback(),
     `New outfit: ${look.outfit}`,
     garmentBreakdown.length
-      ? `Garment breakdown — render exactly these clothing pieces together as this one outfit, with no substitutions: ${garmentBreakdown.join("; ")}.`
+      ? `Garment breakdown — render exactly these clothing pieces together as this one outfit, with no substitutions: ${garmentBreakdown.join("; ")}. Each piece's description is binding: its sleeves, neckline, length, colour, fabric and work must look exactly as described. Never swap a piece for a more common one (a top is not a kurta, a crop top is not a kurti), and a piece described in a contrasting colour keeps that colour instead of matching the main outfit.`
       : "",
     `Colour direction: ${look.outfitColor}`,
     formatStyleIntent(look),
-    `Footwear: ${look.footwear}. The footwear must be fully and clearly visible on their feet grounded in this head-to-toe shot.`,
-    `Jewellery: ${look.jewellery}. The jewellery must tastefully and visibly adorn the subject, harmonizing completely with the outfit and occasion.`,
+    `Footwear: ${look.footwear}. Render exactly this footwear type in exactly this colour (white stays white, gold stays gold; never swap it for brown leather or another style). The footwear must be fully and clearly visible on their feet grounded in this head-to-toe shot.`,
+    buildJewelleryInstruction(look),
     `Accessories: ${look.accessories}`,
     garbaInstruction,
     vacationInstruction,
@@ -207,14 +262,15 @@ export function buildLookEditPrompt(
     cocktailPartyInstruction,
     menEthnicIntegrity,
     `New hairstyle: ${look.hairstyle}. This hairstyle MUST be visibly and clearly restyled to match this description — do not leave the hair looking like the input photo. A different look calls for a different hairstyle; rendering the same hair across every look is a failure. Changing hairstyle does NOT change who this person is, so restyle it with confidence.`,
-    `Makeup: ${look.makeup}`,
+    buildMakeupInstruction(look.makeup),
+    FACE_LIGHTING_INSTRUCTION,
     profile.bodyBuild ? `Preserve their natural build (${profile.bodyBuild}) — do not alter body shape.` : "",
     `The outfit must fit this exact person correctly: the garments should drape, sit, and follow their actual body shape and proportions as if properly tailored for them — correct shoulder line, sleeve and hem length, and natural fabric fall for their build. It should never look pasted on, stretched, floating away from the body, or cut for a different body shape. This should read as clothing that genuinely suits and flatters this specific person, not a generic outfit overlaid on them.`,
     context.details ? `Context: ${context.details}` : "",
     addendum
       ? `Pose, expression, hairstyle rendering, setting, and body language for this specific person and this specific look (decided by analyzing their actual photo, and deliberately different from this person's other looks in this same shoot): Facial expression: ${addendum.expression} Head and camera angle: ${addendum.headAndCameraAngle} Body language and pose: ${addendum.bodyLanguage} How the new hairstyle should actually render on this person's head/face shape: ${addendum.hairstyleRendering} Background/setting: ${addendum.environmentAndSetting} What will make this specific person look genuinely great in this look: ${addendum.flatteringDirection} ${addendum.fitNotes}`
       : "",
-    "Natural lighting, tasteful and supportive, no beauty filter, no visible text or watermark. Professional editorial photo quality, the kind of natural, well-composed photo you'd see in a stylish social-media outfit post — not a stiff studio ID photo.",
+    "Flattering, natural-looking light (no heavy smoothing or plastic-looking skin; skin texture stays real), no visible text or watermark. Professional editorial photo quality, the kind of natural, well-composed photo you'd see in a stylish social-media outfit post — not a stiff studio ID photo.",
     options.hasBodyPhoto
       ? "Reminder: keep the same face and identity as the FIRST photo and the same real body (size, shape, proportions, build) as the SECOND photo, seamlessly integrated into the new scene (not pasted-looking) — full-length head-to-toe framing with the complete outfit and footwear fully visible, in a natural pose, with hairstyle, expression and clothing changed as directed above."
       : "Reminder: keep the same face and identity as the input photo, seamlessly integrated into the new scene (not pasted-looking) — full-length head-to-toe framing with the complete outfit and footwear fully visible, hairstyle, expression, pose, and clothing all changed as directed above.",

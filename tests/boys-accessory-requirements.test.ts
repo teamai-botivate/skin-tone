@@ -183,7 +183,7 @@ console.log(`✓ Test 4 Passed: Legitimate belt explicitly in the look is preser
 // -----------------------------------------------------------------------------
 console.log("\n[Test 5] Testing existing Men's and Women's accessory extraction remains intact...");
 
-// Men's festive look with empty accessories -> fallback Men's Silk Pocket Square & Royal Brooch is preserved
+// Men's festive look with empty accessories -> no invented accessory
 const menProfile: any = {
   name: "Kabir",
   pronouns: "Men’s styling",
@@ -217,7 +217,7 @@ const menFestiveLook: any = {
   hairstyle: "Sleek.",
   makeup: "None.",
   footwear: "Men handcrafted leather mojaris.",
-  accessories: "", // Empty: triggers fallback for men
+  accessories: "", // Empty: no accessory is invented
   confidence: 92,
   applicableCategories: ["outfit", "footwear", "accessories", "jewellery"],
   reasoning: ["Traditional and sharp."],
@@ -229,12 +229,7 @@ const menFestiveLook: any = {
 };
 const menSpecs = planRequirementSpecs(menFestiveLook, menProfile, "man", defaultCategories);
 const menAccSpecs = menSpecs.filter((s) => s.category === "accessories");
-assert.equal(menAccSpecs.length, 1, "Men's festive fallback accessory must remain intact");
-assert.ok(
-  menAccSpecs[0].itemTitle.toLowerCase().includes("pocket square") || menAccSpecs[0].itemTitle.toLowerCase().includes("brooch"),
-  `Men's fallback accessory must be pocket square/brooch, got: ${menAccSpecs[0].itemTitle}`,
-);
-assert.equal(menAccSpecs[0].targetGender, "men", `Men's targetGender must be 'men'`);
+assert.equal(menAccSpecs.length, 0, "No accessory is invented when the look names none (no pocket square / brooch)");
 
 // Men's look with explicit belt -> belt spec generated
 const menCasualLook: any = {
@@ -301,7 +296,7 @@ const womenFestiveLook: any = {
   hairstyle: "Braided.",
   makeup: "Soft glam.",
   footwear: "Embellished juttis.",
-  accessories: "", // Empty: triggers fallback for women
+  accessories: "", // Empty: no accessory is invented
   confidence: 94,
   applicableCategories: ["outfit", "footwear", "accessories", "jewellery", "makeup"],
   reasoning: ["Traditional and vibrant."],
@@ -312,13 +307,9 @@ const womenFestiveLook: any = {
 };
 const womenSpecs = planRequirementSpecs(womenFestiveLook, womenProfile, "woman", defaultCategories);
 const womenAccSpecs = womenSpecs.filter((s) => s.category === "accessories");
-assert.equal(womenAccSpecs.length, 1, "Women's festive fallback accessory must remain intact");
-assert.ok(
-  womenAccSpecs[0].itemTitle.toLowerCase().includes("potli"),
-  `Women's fallback accessory must be potli bag, got: ${womenAccSpecs[0].itemTitle}`,
-);
+assert.equal(womenAccSpecs.length, 0, "No accessory is invented for women when the look names none");
 
-console.log("✓ Test 5 Passed: Existing men's and women's accessory extraction and fallbacks remain 100% intact.");
+console.log("✓ Test 5 Passed: Existing men's and women's accessory extraction intact; nothing invented when the look names no accessory.");
 
 // -----------------------------------------------------------------------------
 // Test 6: Helper Function isExplicitlyNoneAccessory Validation

@@ -119,17 +119,8 @@ export function PhotoPanel({
         refreshUser();
         stageTimers.forEach((timer) => window.clearTimeout(timer));
         setAnalyzing(false);
+        // No made-up "Medium / Warm": the appearance step asks the person to choose instead
         setAnalysisError(extractErrorMessage(err));
-        if (!profile.appearance.skinTone) {
-          update({
-            appearance: {
-              skinTone: 'Medium',
-              undertone: 'Warm',
-              confidence: 75,
-              contrast: 'Medium',
-            },
-          });
-        }
       });
   };
 
@@ -398,7 +389,8 @@ export function PhotoPanel({
           <FooterActions
             onBack={onBack}
             onContinue={onContinue}
-            disabled={!bothCaptured || analyzing}
+            // Colours are chosen from the skin tone read from the photo: no reading, no next step
+            disabled={!bothCaptured || analyzing || !profile.appearance.skinTone}
             label={analyzing ? 'Analyzing your appearance…' : 'Continue to appearance profile'}
           />
         </Intro>

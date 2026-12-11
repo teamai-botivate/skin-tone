@@ -108,15 +108,21 @@ export async function POST(req: Request) {
       const res = await runAnalysis(parsed.data);
       return NextResponse.json(res);
     } catch (err) {
-      logger.warn({ err }, "Guest photo analysis failed, returning provisional appearance analysis");
-      const fallback = {
-        status: "good",
-        skinTone: "Medium",
-        undertone: "Warm",
-        contrast: "Medium",
-        confidence: 82,
-      };
-      return NextResponse.json({ data: fallback, ...fallback });
+      // Never a made-up result: a fixed "Medium / Warm" gave every such person the same colours.
+      // A provider failure (expired key, quota, outage) is not the photo's fault, so it is not
+      // reported as one: the person would keep retaking a perfectly good selfie.
+      const status = (err as { status?: number })?.status;
+      const serviceDown = typeof status === "number" && (status === 401 || status === 403 || status === 429 || status >= 500);
+      if (serviceDown) logger.error({ err, providerStatus: status }, "Photo analysis provider unavailable");
+      else logger.warn({ err }, "Guest photo analysis failed");
+      return NextResponse.json(
+        {
+          error: serviceDown
+            ? "Skin tone analysis is unavailable right now. Please tap Retry in a little while."
+            : "We couldn't read your skin tone from this photo. Please retry, or retake your face selfie in good, even light with your whole face visible.",
+        },
+        { status: serviceDown ? 503 : 502 },
+      );
     }
   }
 

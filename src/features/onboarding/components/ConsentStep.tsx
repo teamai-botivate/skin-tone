@@ -1,11 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import type { SkinTuneProfile } from '@/types';
 import { StepShell } from '@/components/common/Shell';
 import { Intro } from '@/components/common/Intro';
 import { FooterActions } from '@/components/common/FooterActions';
-import { ShieldCheck, SlidersHorizontal, Check, RotateCcw, Sliders } from 'lucide-react';
+import { ShieldCheck, SlidersHorizontal, Check, RotateCcw } from 'lucide-react';
 
 export function ConsentStep({
   profile,
@@ -51,12 +50,9 @@ export function ConsentStep({
   );
 }
 
-const skinToneOptions = ['Fair', 'Light', 'Medium', 'Tan', 'Deep', 'Rich'];
-const undertoneOptions = ['Warm', 'Neutral', 'Cool'];
 
 export function AppearanceStep({
   profile,
-  update,
   onNext,
   onPhoto,
   onBack,
@@ -69,154 +65,77 @@ export function AppearanceStep({
   onBack: () => void;
   step?: number;
 }) {
-  const [showAdjust, setShowAdjust] = useState(false);
-
-  const skinTone = profile.appearance.skinTone || 'Medium';
-  const undertone = profile.appearance.undertone || 'Warm';
-  const confidence = profile.appearance.confidence > 0 ? profile.appearance.confidence : 85;
-
-  useEffect(() => {
-    if ((!profile.appearance.skinTone || profile.appearance.confidence === 0) && update) {
-      update({
-        appearance: {
-          skinTone,
-          undertone,
-          confidence,
-          contrast: profile.appearance.contrast || 'Medium',
-        },
-      });
-    }
-  }, [profile.appearance.skinTone, profile.appearance.confidence, update, skinTone, undertone, confidence]);
-
-  const setTone = (newTone: string) => {
-    if (update) {
-      update({
-        appearance: {
-          ...profile.appearance,
-          skinTone: newTone,
-          confidence: Math.max(profile.appearance.confidence || 85, 80),
-        },
-      });
-    }
-  };
-
-  const setUnder = (newUndertone: string) => {
-    if (update) {
-      update({
-        appearance: {
-          ...profile.appearance,
-          undertone: newUndertone,
-          confidence: Math.max(profile.appearance.confidence || 85, 80),
-        },
-      });
-    }
-  };
+  // The skin tone and undertone come only from the photo analysis; the person is never asked to
+  // pick them, and nothing is filled in (a made-up "Medium / Warm" gave everyone the same colours).
+  const skinTone = profile.appearance.skinTone || '';
+  const undertone = profile.appearance.undertone || '';
+  const notRead = !skinTone || !undertone;
+  const confidence = profile.appearance.confidence > 0 ? profile.appearance.confidence : 0;
 
   return (
     <StepShell profile={profile} onBack={onBack} step={step} total={10}>
       <Intro
         eyebrow="06 / what we noticed"
-        title="Your appearance profile is ready."
-        body="Think of this as a creative starting point, not a label. We’ll use it to build harmony, then let your preferences lead."
+        title={notRead ? "We still need a clear face selfie." : "Your appearance profile is ready."}
+        body={notRead
+          ? "Your colours are chosen from your skin tone, and we couldn't read it from your photo yet. Go back to retry the analysis, or retake your face selfie in good, even light with your whole face visible."
+          : "Think of this as a creative starting point, not a label. We’ll use it to build harmony, then let your preferences lead."}
       >
-        <div className="rounded-[1.5rem] border border-accent/25 bg-accent/7 p-6">
-          <div className="flex items-center gap-3">
-            <div className="grid size-11 place-items-center rounded-full bg-accent text-accent-foreground">
-              <Check size={20} />
-            </div>
-            <div>
-              <p className="font-semibold">Your appearance profile is ready</p>
-              <p className="text-sm text-muted-foreground">A styling read based on your photo, not a verdict.</p>
-            </div>
+        {notRead ? (
+          <div className="rounded-[1.5rem] border border-accent/25 bg-accent/7 p-6">
+            <button
+              type="button"
+              onClick={onPhoto}
+              data-testid="button-retry-photo"
+              className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground"
+            >
+              <RotateCcw size={15} /> Retry with my photo
+            </button>
           </div>
+        ) : (
+          <div className="rounded-[1.5rem] border border-accent/25 bg-accent/7 p-6">
+            <div className="flex items-center gap-3">
+              <div className="grid size-11 place-items-center rounded-full bg-accent text-accent-foreground">
+                <Check size={20} />
+              </div>
+              <div>
+                <p className="font-semibold">Your appearance profile is ready</p>
+                <p className="text-sm text-muted-foreground">A styling read based on your photo, not a verdict.</p>
+              </div>
+            </div>
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-card p-4">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Skin tone</p>
-              <p className="mt-1 font-serif text-xl" data-testid="appearance-skin-tone">{skinTone}</p>
+            <div className="mt-6 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl bg-card p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Skin tone</p>
+                <p className="mt-1 font-serif text-xl" data-testid="appearance-skin-tone">{skinTone}</p>
+              </div>
+              <div className="rounded-xl bg-card p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Undertone</p>
+                <p className="mt-1 font-serif text-xl" data-testid="appearance-undertone">{undertone}</p>
+              </div>
+              <div className="rounded-xl bg-card p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Confidence</p>
+                <p className="mt-1 font-serif text-xl" data-testid="appearance-confidence">{confidence > 0 ? `${confidence}%` : '—'}</p>
+              </div>
             </div>
-            <div className="rounded-xl bg-card p-4">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Undertone</p>
-              <p className="mt-1 font-serif text-xl" data-testid="appearance-undertone">{undertone}</p>
-            </div>
-            <div className="rounded-xl bg-card p-4">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Confidence</p>
-              <p className="mt-1 font-serif text-xl" data-testid="appearance-confidence">{confidence}%</p>
-            </div>
+
+            <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+              Analysis is based on your photo and is intended for styling recommendations only.
+            </p>
           </div>
+        )}
 
-          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-            Analysis is based on your photo and is intended for styling recommendations only.
-          </p>
-
-          {/* Quick Tone & Undertone Adjustment */}
-          {update && (
-            <div className="mt-5 border-t border-accent/15 pt-4">
-              <button
-                type="button"
-                onClick={() => setShowAdjust(!showAdjust)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
-              >
-                <Sliders size={13} />
-                {showAdjust ? 'Hide adjustments' : 'Fine-tune tone or undertone'}
-              </button>
-
-              {showAdjust && (
-                <div className="mt-3 space-y-3 rounded-xl bg-card/60 p-4 border border-border">
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground mb-1.5">Select Skin Tone</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {skinToneOptions.map((tone) => (
-                        <button
-                          key={tone}
-                          type="button"
-                          onClick={() => setTone(tone)}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                            skinTone === tone
-                              ? 'bg-primary text-primary-foreground shadow-xs'
-                              : 'bg-muted/60 text-foreground hover:bg-muted'
-                          }`}
-                        >
-                          {tone}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground mb-1.5">Select Undertone</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {undertoneOptions.map((under) => (
-                        <button
-                          key={under}
-                          type="button"
-                          onClick={() => setUnder(under)}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                            undertone === under
-                              ? 'bg-primary text-primary-foreground shadow-xs'
-                              : 'bg-muted/60 text-foreground hover:bg-muted'
-                          }`}
-                        >
-                          {under}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={onPhoto}
-          data-testid="button-change-photo"
-          className="focus-ring mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary"
-        >
-          <RotateCcw size={15} /> Use a different photo
-        </button>
-        <FooterActions onBack={onBack} onContinue={onNext} />
+        {!notRead && (
+          <button
+            type="button"
+            onClick={onPhoto}
+            data-testid="button-change-photo"
+            className="focus-ring mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary"
+          >
+            <RotateCcw size={15} /> Use a different photo
+          </button>
+        )}
+        <FooterActions onBack={onBack} onContinue={onNext} disabled={notRead} />
       </Intro>
     </StepShell>
   );

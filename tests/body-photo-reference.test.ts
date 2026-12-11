@@ -61,7 +61,8 @@ async function main() {
   const noBody = profileWith("");
   const { prompt: facePrompt } = await buildLookImagePrompt({ look, profile: noBody, context, photoUrl: FACE });
   assert.match(facePrompt, /only a face photo is available/i);
-  assert.match(facePrompt, /do not default to a generic slim fashion-model body/i);
+  assert.match(facePrompt, /not a generic slim fashion-model body/i);
+  assert.match(facePrompt, /never heavier or wider than the photo suggests/i, "No heavier body guessed from a round face");
   assert.ok(!/TWO REFERENCE PHOTOS/.test(facePrompt));
   requests.length = 0;
   await renderLookImage({ lookId: look.id, prompt: facePrompt, photoUrl: FACE, bodyPhotoUrl: usableBodyPhoto(noBody.bodyPhotoUrl) });

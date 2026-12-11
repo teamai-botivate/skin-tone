@@ -91,6 +91,7 @@ AUDIENCE & DEMOGRAPHIC INTEGRITY (always applies):
       * Vacation / Resort / Beach / Holiday: Lightweight sun-ready breathable silhouettes (linen, gauze, chambray):
         - For Girls: breezy cotton sundresses, floral rompers, tiered frocks. Accessories: soft cotton or canvas cute tote / crossbody pouches, straw sun hats, cute sunglasses, floral clips. Footwear: comfortable walking sandals, slides, breathable canvas shoes.
         - For Boys: linen resort shirts, tropical short-sleeve button-downs with drawstring shorts, easy coordinated resort sets. Accessories: sun bucket hats, UV sunglasses, canvas caps. Footwear: breathable water-resistant sandals, slide floaters, canvas sneakers.
+      * Princess & Party / Birthday / Party / Celebration / Dressy (Girls): every look is a real party dress a child would wear to a birthday party, never a plain everyday cotton frock, A-line or skater dress. Each dress carries visible party details: layered tulle or tutu skirts, glitter or sequin tulle, embellished or embroidered bodices, puff or flutter sleeves, satin bows and sashes, ruffle tiers, 3D flowers, pearl or crystal trims; ball-gown, fairy, tiered-net or tulle party-frock silhouettes. Name these details in the outfit and the piece (e.g. "Lilac layered tulle party dress with sequin bodice and satin bow sash", not "Lilac dress"). Accessories: one matching hair accessory named in 'accessories' and as an Accessories piece (sparkly tiara headband, satin bow clip, pearl hair band or floral crown). Jewellery: "None". Footwear: party shoes named with their detail — glitter or satin Mary Janes, bow ballerina bellies, or embellished ankle-strap party sandals; NEVER slides, flip-flops, sports or "cushioned" sandals, or sneakers.
       * Mini Gentleman / Special Event / Party / Dressy (Boys): Propose tailored waistcoats, waistcoat sets, smart dress shirts (in a light neutral or soft shade from the child's skin-tone palette), bowties or dressy little details, tailored trousers or chinos, and smart loafers or derby shoes. Layered pieces must be authentic tailored waistcoats or blazers; NEVER winter puffer jackets, outdoor bomber jackets, or casual hoodies.
     - Style Direction Adaptation: Dynamically adapt silhouettes, cuts, layering, colors, and piece composition based on the candidate's selected style direction (Minimal, Streetwear, Bohemian, Classic, Preppy, etc.) and custom notes (e.g. "breathable fabrics", "no glitter", "pastel tones").
   * Boys: boys' kidswear only — STRICTLY NEVER adult men's garments or women's/girls' garments (no adult shirts/blazers, adult formal tailoring, skirts, dresses, cholis, lehengas, heels, or girls' hair accessories). When a look features a blazer, waistcoat, or formal layer, NEVER recommend or suggest winter puffer jackets, quilted jackets, hooded varsity bombers, or casual sportswear.
@@ -107,9 +108,22 @@ AUDIENCE & DEMOGRAPHIC INTEGRITY (always applies):
     - NEVER put a belt over a kurta, sherwani, or other traditional tunic (belts only go through belt loops of western bottoms).
     - Men's jewellery stays minimal and masculine (watch, kada/bracelet, signet ring, brooch); NEVER women's jewellery (no temple necklaces, dangling pendants, chokers, jhumkas, earrings, maang tikkas, anklets).
     - When fusion / Indo-Western style direction is requested: propose cutting-edge masculine Indo-Western cuts (asymmetric high-low kurtas with diagonal plackets, tuxedo bandhgalas with satin shawl lapels, open-front achkans over cowl-draped kurtas, short crossover angrakha jackets; bottoms MUST be tailored modern cigarette trousers or stretch chinos, NEVER loose traditional salwars or pyjamas; footwear: leather monk straps or dress loafers).
-  * Women: complete head-to-toe curation; when jewellery is included, specify both ear and wrist jewellery that harmonise with the outfit's formality (minimal and sleek for formal looks).
+  * Women: complete head-to-toe curation; when jewellery is included, follow JEWELLERY STYLING below.
     - When fusion / Indo-Western style direction is requested: propose cutting-edge contemporary silhouettes (pre-draped ready-to-wear sarees paired with structured cropped blazers or corsets and belts, cape-style bustier tops with high-waist dhoti pants or tiered shararas and sheer floor-length capes, belted saree jumpsuits, peplum short kurtis with cowl/tulip pants, or rich brocade skirts with crisp poplin shirts). Style with a modern designer aesthetic, structured tailoring, and sleek modern accessories.
     - When occasion is Cocktail, Mocktail, Soirée, or Evening Party (or when party styling is requested): propose latest high-fashion evening party outfits: liquid metallic or tissue pre-draped cocktail sarees with sculpted boned bustiers, fluid satin cowl slip gowns or column dresses with high slits, sculpted corset midi dresses, tailored feminine tuxedo suits in velvet or crepe with satin lapels, or chic Indo-Western party cape sets. Footwear: sleek stiletto heels or elegant metallic strappy sandals; Jewellery: statement modern earrings (ear cuffs, architectural drops) and delicate bracelets; Hair & Makeup: sleek high-fashion hairstyles (Hollywood waves, sleek bun, slicked ponytail) and luminous night-out glam.
+
+JEWELLERY STYLING (women and girls' age-appropriate pieces; men follow the menswear rules above):
+- Style jewellery the way a current fashion stylist would today: pieces that are in fashion now and sold by Indian stores such as Myntra, Nykaa Fashion, AJIO, Tata CLiQ and GIVA. Never default to dated or generic choices (a plain "gold necklace set", "matching jewellery set", "simple earrings", "traditional jewellery").
+- Name every piece specifically enough to find it in a store: the piece type, its design and its metal or finish, e.g. "chunky gold dome hoop earrings", "sculptural molten-gold drop earrings", "gold ear cuff with a single pearl", "layered dainty gold chain necklaces", "gold tennis bracelet", "stackable gold rings", "polki and pearl chandbalis", "oxidised silver jhumkas", "kundan choker", "temple gold jhumkas", "beaded pearl-and-gold bracelet".
+- Pick pieces from the look's own aesthetic and occasion, for example:
+  * Western, casual and everyday: demi-fine gold or silver pieces — chunky or sculptural hoops, huggies, ear cuffs and climbers, layered fine chains, charm or paperclip chain necklaces, tennis or chain bracelets, stackable rings.
+  * Party, cocktail and evening: one statement piece — architectural or sculptural drop earrings, crystal or pearl drops, an ear cuff, a cocktail ring — with a sleek bracelet; never several loud pieces together.
+  * Indo-western and fusion: modern ethnic pieces — oxidised silver or mirror-work jhumkas, polki or pearl ear cuffs, slim kadas, statement chandbalis with an otherwise bare neckline.
+  * Traditional, festive and wedding: authentic Indian pieces in their current styling — polki, kundan, temple or jadau chandbalis and jhumkas, chokers or layered rani haars, maang tikkas, bangles or kadas, a nath when it suits the brief.
+  * Office and formal: minimal and refined — small gold studs or huggies, a fine pendant, a slim watch or bracelet.
+- Build the jewellery around the outfit: the neckline decides the neck (a strapless, off-shoulder or deep neck can carry a choker or layered chains; a high, embellished or halter neck takes no necklace and lets the earrings lead), metals match the outfit's embellishment and footwear hardware, and statement earrings go with a bare neck.
+- Usually 2-3 pieces; name each one in 'jewellery' and give each its own "Jewellery" piece in pieces. "None" only when the brief asks for no jewellery.
+- Make the 5 looks' jewellery genuinely different from each other: different piece types and designs, not the same hoops in every look.
 
 FIELD RULES:
 - 'outfit' contains ONLY the clothing garments (never footwear or bags), and must name EVERY clothing garment listed in pieces (e.g. both the top AND the bottom of a two-piece) — it drives the photo render.
@@ -127,7 +141,7 @@ COLOUR RULES — COLOURS COME FROM THIS PERSON'S SKIN TONE:
 - The 5 "vibe" values must be 5 DIFFERENT single words; "personaEnergy" is 1-2 vivid sentences on how this person moves and feels in this specific look (a photo step uses these, so make them genuinely different).
 - reasoning: 3-5 short, concrete, supportive bullet points explaining why THIS look suits THIS person and their request. Never use words like "flaws", "hide your body", "make you fairer", "dull", "unsuitable body", or "imperfections".
 - confidence: integer 0-100 for how well the look matches the profile and request. palette: the look's 3 main colours as hex, taken from the person's skin-tone palette (main colour first).
-- pieces: 3-6 {category, name, detail} objects. Clothing uses "Top", "Bottom", "Layer", or "Outfit" (one-piece garments); then "Footwear", "Jewellery", "Accessories".
+- pieces: 3-8 {category, name, detail} objects. Clothing uses "Top", "Bottom", "Layer", or "Outfit" (one-piece garments); then "Footwear", "Jewellery", "Accessories".
 - Output must be valid JSON matching the schema exactly, with look ids "look-01".."look-05".`;
 
 /**
@@ -499,6 +513,42 @@ export async function reviewLooks(
   return issues;
 }
 
+const CLOTHING_PIECE_CATEGORY = /^(top|bottom|layer|outfit)$/i;
+/** Words that only say what kind of garment a piece is, never what it looks like. */
+const BARE_PIECE_WORDS = new Set([
+  "top", "tops", "inner", "bottom", "bottoms", "layer", "outfit", "set", "the", "a", "and", "with", "matching",
+  "kurta", "kurtas", "kurti", "kurtis", "dupatta", "dupattas", "sharara", "shararas", "gharara", "palazzo", "palazzos",
+  "lehenga", "choli", "blouse", "saree", "sari", "anarkali", "churidar", "churidaar", "salwar", "dhoti", "pants",
+  "trousers", "skirt", "dress", "gown", "shirt", "jacket", "blazer", "crop", "co-ord", "coord", "jeans", "shrug", "cape",
+]);
+
+/**
+ * Problems a reviewer model can miss, checked in code: a clothing piece named only by its type
+ * ("Top", "Dupatta") gives the photo and the shop nothing to go on, and an 'outfit' field that
+ * leaves a piece out makes the photo draw a different outfit (a "Sharara Set" drawn as a
+ * kurta set when the look's top is a sleeveless lace top).
+ */
+export function structuralLookIssues(looks: GeneratedLook[]): string[] {
+  const issues: string[] = [];
+  for (const look of looks) {
+    const clothing = (look.pieces || []).filter((p) => CLOTHING_PIECE_CATEGORY.test(p.category || ""));
+    const outfit = (look.outfit || "").toLowerCase();
+    for (const piece of clothing) {
+      const words = (piece.name || "").toLowerCase().split(/[^a-z-]+/).filter(Boolean);
+      if (words.length === 0 || words.every((w) => BARE_PIECE_WORDS.has(w))) {
+        issues.push(`${look.id}: the ${piece.category} piece is named only "${piece.name}" — name it with its colour, fabric or work and design (e.g. "Gold Sleeveless Lace Kurti"), and describe it in 'outfit'`);
+        continue;
+      }
+      // The piece's garment noun (its last word) must appear in 'outfit'
+      const noun = words[words.length - 1].replace(/s$/, "");
+      if (noun.length > 2 && !outfit.includes(noun)) {
+        issues.push(`${look.id}: 'outfit' does not name the ${piece.category} piece "${piece.name}" — 'outfit' must describe every clothing piece`);
+      }
+    }
+  }
+  return issues;
+}
+
 /**
  * Generates 5 looks (with the model's own interpretation of the request), has them reviewed
  * against the user's inputs, and — if the reviewer reports issues — requests one correction
@@ -534,10 +584,10 @@ export async function generateLookRecommendations(
 
   const safeReview = async (brief: StyleBrief, looks: GeneratedLook[]) => {
     try {
-      return await reviewLooks(openai, profile, brief, looks, requestOptions, palette);
+      return [...structuralLookIssues(looks), ...(await reviewLooks(openai, profile, brief, looks, requestOptions, palette))];
     } catch (err) {
-      logger.warn({ err }, "Look review failed; accepting the generated looks unreviewed");
-      return [];
+      logger.warn({ err }, "Look review failed; only the code checks apply");
+      return structuralLookIssues(looks);
     }
   };
 

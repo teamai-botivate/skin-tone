@@ -111,7 +111,7 @@ assert.ok(
 console.log("✓ Test 2 Passed: Everyday girl look generates dynamic hair accessories, NOT fidget sling bags.");
 
 // -----------------------------------------------------------------------------
-// Test 3: Kids Girl Everyday Fallback (When look.accessories is omitted)
+// Test 3: Kids Girl Everyday look without accessories: nothing is invented
 // -----------------------------------------------------------------------------
 console.log("\n[Test 3] Testing Everyday Girl Fallback Accessories...");
 const girlNoAccLook: any = {
@@ -139,17 +139,8 @@ const girlNoAccSpecs = planRequirementSpecs(
 );
 
 const fallbackAcc = girlNoAccSpecs.find((s) => s.category === "accessories");
-assert.ok(fallbackAcc, "Must generate fallback accessory requirement when requested");
-assert.equal(fallbackAcc.itemSubcategory, "hair_accessory", "Fallback for everyday girl must be hair_accessory");
-assert.ok(
-  !fallbackAcc.searchQuery.toLowerCase().includes("sling bag"),
-  "Fallback search query must NOT target sling bags"
-);
-assert.ok(
-  /hair|clips|headband/i.test(fallbackAcc.searchQuery),
-  "Fallback search query must target hair accessories / clips"
-);
-console.log("✓ Test 3 Passed: Everyday girl fallback produces hair accessories, not sling bags.");
+assert.equal(fallbackAcc, undefined, "No accessory is invented when the look names none");
+console.log("✓ Test 3 Passed: no accessory is invented for a look without accessories.");
 
 // -----------------------------------------------------------------------------
 // Test 4: Kids Traditional / Festive Occasion (Modern Traditional)
@@ -238,14 +229,8 @@ const girlVacationSpecs = planRequirementSpecs(
 );
 
 const vacationAccSpec = girlVacationSpecs.find((s) => s.category === "accessories");
-assert.ok(vacationAccSpec, "Must generate vacation accessory spec");
-assert.ok(
-  vacationAccSpec.itemTitle.toLowerCase().includes("cotton") ||
-    vacationAccSpec.stylingRequirement.toLowerCase().includes("cotton") ||
-    vacationAccSpec.stylingRequirement.toLowerCase().includes("hat"),
-  "Vacation accessory must recommend soft cotton bag or sun hat"
-);
-console.log("✓ Test 5 Passed: Vacation girl look generates soft cotton bag/sun accessories.");
+assert.equal(vacationAccSpec, undefined, "No accessory is invented when the look names none");
+console.log("✓ Test 5 Passed: vacation look without accessories gets no invented accessory.");
 
 // -----------------------------------------------------------------------------
 // Test 6: Rejection of Adult Women's Sling Bags for Young Girls
