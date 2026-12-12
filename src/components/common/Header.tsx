@@ -41,7 +41,7 @@ export function Header({
             className="focus-ring flex items-center gap-2"
             aria-label="Open LetStyle home"
           >
-            <BrandLogo size={36} className="shadow-sm" />
+            <BrandLogo size={36} />
             <span className="font-serif text-xl font-semibold tracking-tight">LetStyle</span>
           </button>
         </div>

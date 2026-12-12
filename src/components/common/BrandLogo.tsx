@@ -7,7 +7,7 @@ export function BrandLogo({ size = 36, className = '' }: { size?: number; classN
       alt="LetStyle logo"
       width={size}
       height={size}
-      className={`shrink-0 rounded-[22%] object-cover ${className}`}
+      className={`shrink-0 object-contain ${className}`}
       style={{ width: size, height: size }}
     />
   );

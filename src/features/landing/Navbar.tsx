@@ -38,7 +38,7 @@ export function Navbar({ onStart, onPrivacy, hasExistingProfile, onGoHome }: Nav
           className="group flex items-center gap-2.5 text-left focus:outline-none"
           aria-label="LetStyle Homepage"
         >
-          <BrandLogo size={40} className="shadow-sm transition-transform duration-200 group-hover:scale-105" />
+          <BrandLogo size={40} className="transition-transform duration-200 group-hover:scale-105" />
           <div className="flex flex-col">
             <span className="font-serif text-2xl font-bold tracking-tight text-[#194A49] transition-colors group-hover:text-[#194A49]/80">
               LetStyle
