@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import type { LookRecommendation } from '@/types';
-import { Sparkles, RefreshCw, Clock3, Bell, Check } from 'lucide-react';
+import { RefreshCw, Clock3, Bell, Check } from 'lucide-react';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import {
   summarizeGenerationProgress,
   type GenerationProgress,
@@ -143,9 +144,7 @@ export function Generating({
       <div className="noise min-h-[100dvh] bg-background text-foreground">
         <div className="mx-auto flex min-h-[100dvh] max-w-xl flex-col justify-center px-6 py-16">
           <div className="mb-8 flex items-center gap-2">
-            <span className="grid size-10 place-items-center rounded-[14px] bg-primary text-primary-foreground">
-              <Sparkles size={19} />
-            </span>
+            <BrandLogo size={40} />
             <span className="font-serif text-2xl">LetStyle</span>
           </div>
           <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 shadow-sm">
@@ -189,9 +188,7 @@ export function Generating({
     <div className="noise min-h-[100dvh] bg-background text-foreground">
       <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col justify-center px-6 py-16">
         <div className="mb-14 flex items-center gap-2">
-          <span className="grid size-10 place-items-center rounded-[14px] bg-primary text-primary-foreground">
-            <Sparkles size={19} className="animate-pulse" />
-          </span>
+          <BrandLogo size={40} className="animate-pulse" />
           <span className="font-serif text-2xl">LetStyle</span>
         </div>
         <p className="text-xs font-bold uppercase tracking-[.24em] text-primary">Your personal edit</p>

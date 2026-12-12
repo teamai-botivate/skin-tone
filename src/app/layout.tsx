@@ -6,7 +6,12 @@ export const metadata: Metadata = {
   title: 'LetStyle — AI-Powered Personal Color & Styling',
   description: 'Discover your optimal color palette, outfits, and personalized fashion recommendations powered by AI.',
   icons: {
-    icon: '/favicon.svg',
+    icon: [
+      { url: '/brand/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/brand/favicon-48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/brand/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: '/brand/apple-touch-icon.png',
   },
   // Installable web app — required for Web Push on iOS/iPadOS (Home Screen apps only).
   manifest: '/manifest.webmanifest',

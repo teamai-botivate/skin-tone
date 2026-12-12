@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { UserMenu } from '@/features/auth';
 
 export function Header({
@@ -40,9 +41,7 @@ export function Header({
             className="focus-ring flex items-center gap-2"
             aria-label="Open LetStyle home"
           >
-            <span className="grid size-9 place-items-center rounded-[13px] bg-primary text-primary-foreground shadow-sm">
-              <Sparkles size={18} />
-            </span>
+            <BrandLogo size={36} className="shadow-sm" />
             <span className="font-serif text-xl font-semibold tracking-tight">LetStyle</span>
           </button>
         </div>

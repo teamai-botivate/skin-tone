@@ -158,7 +158,7 @@ export function notifyLooksGenerated({
     try {
       new Notification(title, {
         body: description,
-        icon: '/favicon.svg',
+        icon: '/brand/icon-192.png',
         tag,
       });
     } catch {

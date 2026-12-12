@@ -42,8 +42,8 @@ self.addEventListener('push', (event) => {
 
       await self.registration.showNotification(payload.title || 'LetStyle', {
         body: payload.body || '',
-        icon: '/favicon.svg',
-        badge: '/favicon.svg',
+        icon: '/brand/icon-192.png',
+        badge: '/brand/favicon-48.png',
         // Same tag as the page-side fallback notification for this job, so
         // the OS replaces instead of duplicating.
         tag: payload.tag || undefined,
